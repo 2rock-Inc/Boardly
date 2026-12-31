@@ -28,6 +28,10 @@ struct CardDetailView: View {
     /// Past the cover, or past the big title when there is none.
     @State private var isScrolled = false
     @State private var showDeleteConfirm = false
+    @State private var showArchiveConfirm = false
+    @State private var showShareSheet = false
+    /// Short confirmation of an action that leaves no other trace on this screen.
+    @State private var notice: LocalizedStringKey?
 
     private var card: Card? { boardVM.payload?.card(id: cardId) }
 
@@ -68,6 +72,10 @@ struct CardDetailView: View {
                 ProgressView().tint(.accentColor)
             }
         }
+        .overlay(alignment: .bottom) {
+            if let notice { noticeBanner(notice) }
+        }
+        .animation(.easeInOut(duration: 0.2), value: notice)
         .toolbar(.hidden, for: .navigationBar)
         // The comment bar owns the bottom edge here; the tab bar would stack on it.
         .toolbar(.hidden, for: .tabBar)
@@ -105,6 +113,21 @@ struct CardDetailView: View {
         .sheet(isPresented: $showCustomFieldsSheet) {
             CardCustomFieldsSheet(cardId: cardId, boardVM: boardVM)
         }
+        .sheet(isPresented: $showShareSheet) {
+            if let card, let payload = boardVM.payload {
+                ShareCardSheet(
+                    card: card,
+                    payload: payload,
+                    url: boardVM.webURL(for: card),
+                    onCopied: { notice = "Copied" })
+            }
+        }
+        .alert("Archive card?", isPresented: $showArchiveConfirm) {
+            Button("Archive") { archiveCard() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The card leaves the board. You can restore it from the board’s archive in PLANKA’s web app.")
+        }
         .alert("Delete card?", isPresented: $showDeleteConfirm) {
             Button("Delete", role: .destructive) { deleteCard() }
             Button("Cancel", role: .cancel) {}
@@ -127,10 +150,12 @@ struct CardDetailView: View {
 
     /// Back + "…" as round translucent buttons over the cover.
     private func coverButtons(card: Card, payload: BoardPayload) -> some View {
-        HStack {
+        HStack(spacing: 0) {
             Button { dismiss() } label: { coverButtonLabel("chevron.left") }
                 .boardlyTapTarget("Back")
             Spacer(minLength: 0)
+            Button { showShareSheet = true } label: { coverButtonLabel("square.and.arrow.up") }
+                .boardlyTapTarget("Share card")
             if canEdit {
                 cardMenu(card: card, payload: payload) { coverButtonLabel("ellipsis") }
             }
@@ -160,6 +185,10 @@ struct CardDetailView: View {
                 .opacity(showsTitle ? 1 : 0)
                 .accessibilityHidden(!showsTitle)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            Button { showShareSheet = true } label: {
+                Image(systemName: "square.and.arrow.up").font(.system(size: 17, weight: .semibold))
+            }
+            .boardlyTapTarget("Share card")
             if canEdit {
                 cardMenu(card: card, payload: payload) {
                     Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold))
@@ -192,6 +221,18 @@ struct CardDetailView: View {
                 }
             } label: {
                 SwiftUI.Label("Move to", systemImage: "arrow.right")
+            }
+            Button { duplicateCard(card) } label: {
+                SwiftUI.Label("Duplicate", systemImage: "plus.square.on.square")
+            }
+            Button { pinCard(card) } label: {
+                SwiftUI.Label("Pin to Top", systemImage: "pin")
+            }
+            .disabled(payload.isFirst(card))
+            if payload.archiveList != nil {
+                Button { showArchiveConfirm = true } label: {
+                    SwiftUI.Label("Archive", systemImage: "archivebox")
+                }
             }
             Divider()
             Button(role: .destructive) { showDeleteConfirm = true } label: {
@@ -610,7 +651,7 @@ struct CardDetailView: View {
                     Spacer(minLength: 0)
 
                     if let assignee = payload.users.first(where: { $0.id == task.assigneeUserId }) {
-                        AvatarView(name: assignee.name, size: 22, bordered: false)
+                        AvatarView(name: assignee.name, photo: assignee.avatarURL, size: 22, bordered: false)
                     }
                 }
                 .swipeActions(edge: .trailing) {
@@ -684,7 +725,7 @@ struct CardDetailView: View {
             ForEach(actions) { action in
                 let author = payload.users.first { $0.id == action.userId }
                 HStack(alignment: .top, spacing: 10) {
-                    AvatarView(name: author?.name ?? "?", size: 28, bordered: false)
+                    AvatarView(name: author?.name ?? "?", photo: author?.avatarURL, size: 28, bordered: false)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(actionText(action, author: author))
                             .font(.boardlyCallout)
@@ -744,7 +785,7 @@ struct CardDetailView: View {
     private var commentInputBar: some View {
         HStack(spacing: 10) {
             if let user = boardVM.currentUser {
-                AvatarView(name: user.name, size: 30, bordered: false)
+                AvatarView(name: user.name, photo: user.avatarURL, size: 30, bordered: false)
             }
             TextField("Add a comment…", text: $newComment, axis: .vertical)
                 .font(.sans(14))
@@ -785,6 +826,34 @@ struct CardDetailView: View {
     private func startEditingName(_ card: Card) {
         editedName = card.name
         isEditingName = true
+    }
+
+    private func noticeBanner(_ text: LocalizedStringKey) -> some View {
+        SwiftUI.Label(text, systemImage: "checkmark")
+            .font(.sans(14, .semibold))
+            .foregroundStyle(Color.boardlyInk)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 11)
+            .boardlySurfaceCard(cornerRadius: 20)
+            .padding(.bottom, 14)
+            .transition(.opacity)
+            .task {
+                try? await Task.sleep(for: .seconds(2.5))
+                if !Task.isCancelled { notice = nil }
+            }
+    }
+
+    private func duplicateCard(_ card: Card) {
+        Task { if await boardVM.duplicateCard(card) { notice = "Copy added below this card" } }
+    }
+
+    private func pinCard(_ card: Card) {
+        Task { if await boardVM.pinCard(card) { notice = "Moved to the top of the list" } }
+    }
+
+    private func archiveCard() {
+        guard let card else { return }
+        Task { if await boardVM.archiveCard(card) { dismiss() } }
     }
 
     private func deleteCard() {
@@ -861,7 +930,7 @@ private struct CommentBubble: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            AvatarView(name: author?.name ?? "?", size: 30, bordered: false)
+            AvatarView(name: author?.name ?? "?", photo: author?.avatarURL, size: 30, bordered: false)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
                     Text(verbatim: author?.name ?? String(localized: "User"))

@@ -130,7 +130,7 @@ struct BoardFiltersSheet: View {
                         toggle(user.id, in: \.memberIds)
                     } label: {
                         HStack(spacing: 12) {
-                            AvatarView(name: user.name, size: 32, bordered: false)
+                            AvatarView(name: user.name, photo: user.avatarURL, size: 32, bordered: false)
                             Text(verbatim: user.name)
                                 .font(.boardlyCallout)
                                 .foregroundStyle(Color.boardlyInk)

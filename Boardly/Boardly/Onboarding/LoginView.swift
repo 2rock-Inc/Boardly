@@ -136,6 +136,7 @@ struct LoginView: View {
     @Binding var path: [OnboardingRoute]
     @Environment(ProfileStore.self) private var profileStore
     @State private var viewModel = LoginViewModel()
+    @State private var showForgotPassword = false
 
     var body: some View {
         ZStack {
@@ -200,10 +201,9 @@ struct LoginView: View {
                         .background(Color.boardlySurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.boardlySeparator, lineWidth: 1))
 
-                        // Forgot password (Phase 5 — not yet wired)
                         HStack {
                             Spacer()
-                            Button("Forgot password?") {}
+                            Button("Forgot password?") { showForgotPassword = true }
                                 .font(.boardlyCallout)
                                 .foregroundStyle(Color.accentColor)
                         }
@@ -261,6 +261,12 @@ struct LoginView: View {
         .task(id: profileStore.trustRevision) {
             profileStore.reconsiderCertificates(for: profile.id)
             await viewModel.loadBootstrap(using: profileStore.makeClient(for: profile))
+        }
+        // PLANKA has no password reset to send the user to: only an admin can set a new one.
+        .alert("Forgot password?", isPresented: $showForgotPassword) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("PLANKA can’t reset a password by email. Ask your server’s administrator to set a new one for you.")
         }
         .fullScreenCover(item: $viewModel.oidcSession) { session in
             OIDCWebFlow(

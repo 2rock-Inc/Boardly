@@ -121,12 +121,17 @@ struct BoardlyRowDivider: View {
     }
 }
 
-/// Circular initials avatar, colored deterministically from the name.
+/// The user's photo in a circle or, without one, their initials on a color derived from
+/// the name.
 struct AvatarView: View {
     let name: String
+    /// `User.avatarURL`.
+    var photo: String?
     var size: CGFloat = 28
     var bordered: Bool = true
     var borderColor: Color = .boardlySurface
+
+    @Environment(AvatarStore.self) private var avatars: AvatarStore?
 
     private static let palette: [Color] = [.labelRose, .labelBlue, .labelGreen, .labelPurple, .labelTeal]
 
@@ -140,12 +145,31 @@ struct AvatarView: View {
     }
 
     var body: some View {
-        Text(initials.isEmpty ? "?" : initials)
-            .font(.sans(size * 0.4, .bold))
-            .foregroundStyle(.white)
+        content
             .frame(width: size, height: size)
-            .background(color, in: Circle())
             .overlay(bordered ? Circle().stroke(borderColor, lineWidth: 1.5) : nil)
+            // Also runs again when the store arrives after the view.
+            .task(id: avatars == nil ? nil : photo) {
+                if let photo { await avatars?.load(photo) }
+            }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if let photo, let image = avatars?.images[photo] {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(Circle())
+                .accessibilityLabel(Text(verbatim: name))
+        } else {
+            Text(initials.isEmpty ? "?" : initials)
+                .font(.sans(size * 0.4, .bold))
+                .foregroundStyle(.white)
+                .frame(width: size, height: size)
+                .background(color, in: Circle())
+        }
     }
 }
 

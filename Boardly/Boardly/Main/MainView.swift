@@ -12,6 +12,7 @@ struct MainView: View {
     /// in Projects and Search shares one socket subscription. Reset on profile
     /// switch / logout so no socket outlives its profile.
     @State private var boardSessions = BoardSessionStore()
+    @State private var avatars: AvatarStore?
 
     /// How often the unread badge is refreshed while the app is foreground.
     private let notificationPollInterval: Duration = .seconds(60)
@@ -57,6 +58,8 @@ struct MainView: View {
         }
         .tint(.accentColor)
         .environment(boardSessions)
+        .environment(avatars)
+        .task(id: profile.id) { avatars = AvatarStore(client: client) }
         .onChange(of: profile.id) { _, _ in
             // Switched server without going through the picker — drop the previous
             // profile's live boards so no socket crosses profiles.

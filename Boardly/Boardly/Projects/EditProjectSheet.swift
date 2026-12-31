@@ -216,7 +216,7 @@ private struct ManagersTab: View {
             ForEach(viewModel.managers, id: \.id) { manager in
                 let user = viewModel.user(manager.userId)
                 HStack(spacing: 12) {
-                    AvatarView(name: user?.name ?? "?", size: 40, bordered: false)
+                    AvatarView(name: user?.name ?? "?", photo: user?.avatarURL, size: 40, bordered: false)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(user?.name ?? "User")
                             .font(.sans(15, .semibold))
