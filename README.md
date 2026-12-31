@@ -70,6 +70,7 @@ Boardly is a native iOS app for **PLANKA**, the open-source Trello-style kanban 
 - **Project backgrounds** — pick from 25 gradients or upload your own image
 - **Appearance** — light, dark, or automatic
 - Set your **home view** and **Markdown editor** preferences
+- Show or hide the **timer** on board cards
 - Manage your **notification services**
 
 **For admins**
