@@ -130,14 +130,18 @@ private struct BoardScreen: View {
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            Color.boardlyBackground.ignoresSafeArea()
+            // The kanban canvas is a touch darker than the paper so columns recede.
+            (mode == .kanban ? Color.boardlyBoardCanvas : Color.boardlyBackground).ignoresSafeArea()
 
             VStack(spacing: 0) {
                 VStack(spacing: 0) {
                     header
                     viewSelector
                 }
-                .background(Color.boardlySurface.ignoresSafeArea(edges: .top))
+                .background(Color.boardlyHeaderSurface.ignoresSafeArea(edges: .top))
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(Color.boardlySeparator).frame(height: 1)
+                }
                 boardContent
             }
 
@@ -216,7 +220,7 @@ private struct BoardScreen: View {
     // MARK: - Header
 
     private var header: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 0) {
             Button { dismiss() } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 18, weight: .semibold))
@@ -224,13 +228,14 @@ private struct BoardScreen: View {
             }
             .boardlyTapTarget("Back")
             VStack(alignment: .leading, spacing: 1) {
-                Text(currentBoardName)
-                    .font(.sans(20, .bold))
+                Text(verbatim: currentBoardName)
+                    .font(.sans(17, .bold, relativeTo: .headline))
+                    .tracking(-0.25)
                     .foregroundStyle(Color.boardlyInk)
                     .lineLimit(1)
                 if let projectName {
-                    Text(projectName)
-                        .font(.sans(12))
+                    Text(verbatim: projectName)
+                        .font(.sans(11.5, relativeTo: .caption))
                         .foregroundStyle(Color.boardlyTextSecondary)
                         .lineLimit(1)
                 }
@@ -238,7 +243,7 @@ private struct BoardScreen: View {
             Spacer(minLength: 0)
             Button { showFilters = true } label: {
                 Image(systemName: filter.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
-                    .foregroundStyle(filter.isActive ? Color.accentColor : Color.boardlyTextSecondary)
+                    .foregroundStyle(filter.isActive ? Color.accentColor : Color.boardlyInk)
             }
             .boardlyTapTarget("Filter and sort")
             Menu {
@@ -275,40 +280,46 @@ private struct BoardScreen: View {
                 }
             } label: {
                 Image(systemName: "ellipsis")
-                    .foregroundStyle(Color.boardlyTextSecondary)
+                    .foregroundStyle(Color.boardlyInk)
             }
             .boardlyTapTarget("Board menu")
         }
         .font(.system(size: 17, weight: .semibold))
-        .padding(.horizontal, 20)
-        .padding(.top, 8)
-        .padding(.bottom, 12)
+        // The 44pt targets carry their own inset; this lands the glyphs on the 16pt margin.
+        .padding(.horizontal, 4)
+        .padding(.bottom, 4)
     }
 
     private var viewSelector: some View {
-        HStack(spacing: 0) {
-            HStack(spacing: 4) {
-                ForEach(BoardViewMode.allCases, id: \.self) { item in
-                    let active = mode == item
+        HStack(spacing: 2) {
+            ForEach(BoardViewMode.allCases, id: \.self) { item in
+                let active = mode == item
+                Button {
+                    withAnimation(.easeInOut(duration: 0.15)) { mode = item }
+                } label: {
                     Text(item.localizedName)
-                        .font(.sans(14, .semibold))
-                        .foregroundStyle(active ? Color.boardlyInk : Color.boardlyTextSecondary)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 7)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(active ? Color.boardlySurface : .clear))
-                        .onTapGesture {
-                            withAnimation(.easeInOut(duration: 0.15)) { mode = item }
+                        .font(.sans(13, active ? .bold : .semibold, relativeTo: .subheadline))
+                        .foregroundStyle(active ? Color.boardlyInk : Color.boardlyTextTertiary)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                        .background {
+                            if active {
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(Color.boardlySegmentActive)
+                                    .shadow(color: .black.opacity(0.08), radius: 1, y: 1)
+                            }
                         }
+                        .contentShape(Rectangle().inset(by: -7))
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(active ? .isSelected : [])
             }
-            .padding(4)
-            .background(Color.boardlySurfaceSecondary, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            Spacer(minLength: 0)
         }
+        .padding(3)
+        .background(Color.boardlySegmentTrack, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
-        .padding(.bottom, 12)
+        .padding(.bottom, 11)
     }
 
     // MARK: - Content
@@ -324,7 +335,11 @@ private struct BoardScreen: View {
             } else {
                 switch mode {
                 case .kanban: kanbanMode(payload)
-                case .list: listeMode(payload)
+                case .list:
+                    BoardListModeView(
+                        payload: payload,
+                        cards: { visibleCards(in: $0, payload: payload) },
+                        onCardTap: { selectedCardId = SelectedCard(id: $0.id) })
                 case .grid: grilleMode(payload)
                 }
             }
@@ -340,7 +355,7 @@ private struct BoardScreen: View {
 
     private func kanbanMode(_ payload: BoardPayload) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .top, spacing: 16) {
+            HStack(alignment: .top, spacing: 14) {
                 ForEach(payload.sortedLists()) { list in
                     ListColumnView(
                         list: list,
@@ -355,47 +370,13 @@ private struct BoardScreen: View {
                         .frame(width: 280)
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
+            .padding(.horizontal, 16)
+            .padding(.top, 16)
             // Stretch the columns to the full viewport height so each column's card
             // list scrolls to the bottom edge (under the tab bar), like list / grid.
             .frame(maxHeight: .infinity, alignment: .top)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    // MARK: Liste
-
-    private func listeMode(_ payload: BoardPayload) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                ForEach(payload.sortedLists()) { list in
-                    let cards = visibleCards(in: list, payload: payload)
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(spacing: 8) {
-                            Text(list.name ?? "Untitled")
-                                .font(.sans(16, .bold))
-                                .foregroundStyle(Color.boardlyInk)
-                            Text("\(cards.count)")
-                                .font(.mono(11, .medium))
-                                .foregroundStyle(Color.boardlyTextSecondary)
-                                .padding(.horizontal, 7).padding(.vertical, 2)
-                                .background(Color.boardlySurfaceSecondary, in: Capsule())
-                            Spacer(minLength: 0)
-                        }
-                        ForEach(cards) { card in
-                            ListModeCardRow(
-                                card: card,
-                                tasks: payload.taskLists(for: card).flatMap { payload.tasks(for: $0) },
-                                onTap: { selectedCardId = SelectedCard(id: card.id) },
-                                canToggleTasks: viewModel.permissions.canEdit,
-                                onToggleTask: { task in Task { await viewModel.toggleTask(task) } })
-                        }
-                    }
-                }
-            }
-            .padding(20)
-        }
     }
 
     // MARK: Grille
@@ -406,18 +387,20 @@ private struct BoardScreen: View {
                 ForEach(payload.sortedLists()) { list in
                     ForEach(visibleCards(in: list, payload: payload)) { card in
                         Button { selectedCardId = SelectedCard(id: card.id) } label: {
-                            CardRowView(
+                            CardGridTile(
                                 card: card,
-                                taskLists: payload.taskLists(for: card),
+                                listName: list.name ?? String(localized: "Untitled"),
                                 tasks: payload.taskLists(for: card).flatMap { payload.tasks(for: $0) },
                                 labels: payload.labels(for: card),
-                                members: payload.members(for: card))
+                                members: payload.members(for: card),
+                                coverURL: payload.coverURL(for: card),
+                                loadImage: { await viewModel.loadImage(url: $0) })
                         }
                         .buttonStyle(.plain)
                     }
                 }
             }
-            .padding(20)
+            .padding(16)
         }
     }
 
@@ -429,75 +412,14 @@ private struct BoardScreen: View {
         } label: {
             Image(systemName: "plus")
                 .font(.system(size: 24, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.boardlyOnAccent)
                 .frame(width: 56, height: 56)
-                .background(Color.accentColor, in: Circle())
-                .shadow(color: Color.accentColor.opacity(0.4), radius: 10, y: 4)
+                .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .shadow(color: Color.accentColor.opacity(0.4), radius: 12, y: 8)
         }
         .accessibilityLabel("Add card")
         .padding(.trailing, 20)
         .padding(.bottom, 20)
-    }
-}
-
-// MARK: - List-mode card row (card + its tasks)
-
-private struct ListModeCardRow: View {
-    let card: Card
-    let tasks: [PlankaTask]
-    let onTap: () -> Void
-    let canToggleTasks: Bool
-    let onToggleTask: (PlankaTask) -> Void
-
-    private var completed: Int { tasks.filter(\.isCompleted).count }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button(action: onTap) {
-                HStack(spacing: 10) {
-                    Text(card.name)
-                        .font(.sans(15, .semibold))
-                        .foregroundStyle(Color.boardlyInk)
-                        .multilineTextAlignment(.leading)
-                    Spacer(minLength: 0)
-                    if let due = card.dueDate {
-                        Text(due.formatted(.dateTime.month(.abbreviated).day()))
-                            .font(.mono(11, .medium))
-                            .foregroundStyle(due < Date() ? Color.boardlyDestructive : Color.boardlyTextSecondary)
-                    }
-                    if !tasks.isEmpty {
-                        Text("\(completed)/\(tasks.count)")
-                            .font(.mono(11, .medium))
-                            .foregroundStyle(Color.boardlyTextSecondary)
-                    }
-                }
-            }
-            .buttonStyle(.plain)
-
-            if !tasks.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(tasks) { task in
-                        Button { onToggleTask(task) } label: {
-                            // A viewer sees the checkboxes but can't flip them.
-                            HStack(spacing: 8) {
-                                Image(systemName: task.isCompleted ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(task.isCompleted ? Color.labelGreen : Color.boardlyTextTertiary)
-                                    .font(.system(size: 15))
-                                Text(task.name)
-                                    .font(.boardlyCallout)
-                                    .strikethrough(task.isCompleted)
-                                    .foregroundStyle(task.isCompleted ? Color.boardlyTextSecondary : Color.boardlyInk)
-                                Spacer(minLength: 0)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!canToggleTasks)
-                    }
-                }
-                .padding(.leading, 2)
-            }
-        }
-        .boardlyCard()
     }
 }
 

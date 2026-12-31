@@ -28,9 +28,9 @@
 | Accent (Pine Teal) — boutons, liens, sélections | `#1F7A6B` (light) / `#4FB3A1` (dark) |
 | Teinte accent (fonds légers) | `#E2EFEC` |
 | Highlight ambre — **icône/marketing uniquement, jamais dans l'UI** | `#E8A23B` |
-| Fond écran | `#F4F2EE` |
-| Surface / carte | `#FFFFFF` |
-| Texte primaire | `#1d1f24` |
+| Fond écran | `#F4F2EE` (light) / `#121417` (dark) |
+| Surface / carte | `#FFFFFF` (light) / `#1C1F24` + bordure 1px `#262A30` (dark) |
+| Texte primaire | `#1d1f24` (light) / `#ECEAE4` (dark) |
 | Texte secondaire | `#55524c` |
 | Texte tertiaire | `#76726b` |
 | Texte muted | `#9a968d` / `#a8a49c` |

@@ -9,11 +9,12 @@ struct CardDetailView: View {
 
     @State private var isEditingName = false
     @State private var editedName = ""
+    @State private var isEditingDescription = false
     @State private var editedDescription = ""
     @State private var newTaskName = ""
     @State private var addingTaskInListId: String?
     @FocusState private var taskFieldFocused: Bool
-    @State private var didSeedEditState = false
+    @FocusState private var descriptionFocused: Bool
     @State private var showLabelsSheet = false
     @State private var showMembersSheet = false
     @State private var showDueDateSheet = false
@@ -24,6 +25,9 @@ struct CardDetailView: View {
     @State private var newComment = ""
     @State private var actions: [Action] = []
     @State private var topInset: CGFloat = 0
+    /// Past the cover, or past the big title when there is none.
+    @State private var isScrolled = false
+    @State private var showDeleteConfirm = false
 
     private var card: Card? { boardVM.payload?.card(id: cardId) }
 
@@ -33,17 +37,40 @@ struct CardDetailView: View {
     private var canComment: Bool { boardVM.permissions.canComment }
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
+        ZStack(alignment: .top) {
             Color.boardlyBackground.ignoresSafeArea()
 
             if let card, let payload = boardVM.payload {
-                content(card: card, payload: payload)
-                closeButton
+                if card.coverAttachmentId != nil {
+                    // The cover bleeds under the status bar with round buttons floating
+                    // on it; once it scrolls away the compact header takes over.
+                    content(card: card, payload: payload)
+                    coverButtons(card: card, payload: payload)
+                        .opacity(isScrolled ? 0 : 1)
+                        .allowsHitTesting(!isScrolled)
+                        .accessibilityHidden(isScrolled)
+                    compactHeader(card: card, payload: payload, showsTitle: true)
+                        .opacity(isScrolled ? 1 : 0)
+                        .allowsHitTesting(isScrolled)
+                        .accessibilityHidden(!isScrolled)
+                        .animation(.easeInOut(duration: 0.2), value: isScrolled)
+                } else {
+                    // No cover: the header is always there, so nothing ever scrolls
+                    // underneath a floating button. Its title appears once the big
+                    // one is gone.
+                    VStack(spacing: 0) {
+                        compactHeader(card: card, payload: payload, showsTitle: isScrolled)
+                            .animation(.easeInOut(duration: 0.2), value: isScrolled)
+                        content(card: card, payload: payload)
+                    }
+                }
             } else {
                 ProgressView().tint(.accentColor)
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+        // The comment bar owns the bottom edge here; the tab bar would stack on it.
+        .toolbar(.hidden, for: .tabBar)
         .background {
             GeometryReader { proxy in
                 Color.clear
@@ -78,6 +105,12 @@ struct CardDetailView: View {
         .sheet(isPresented: $showCustomFieldsSheet) {
             CardCustomFieldsSheet(cardId: cardId, boardVM: boardVM)
         }
+        .alert("Delete card?", isPresented: $showDeleteConfirm) {
+            Button("Delete", role: .destructive) { deleteCard() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This permanently deletes the card and its content.")
+        }
         .alert("Couldn’t save card", isPresented: Binding(
             get: { boardVM.error != nil },
             set: { if !$0 { boardVM.error = nil } }))
@@ -88,18 +121,86 @@ struct CardDetailView: View {
         }
     }
 
-    private var closeButton: some View {
-        Button { dismiss() } label: {
-            Image(systemName: "chevron.left")
-                .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(Color.boardlyInk)
-                .frame(width: 34, height: 34)
-                .background(.white.opacity(0.9), in: Circle())
-                .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
+    // MARK: - Header
+
+    private static let coverHeight: CGFloat = 180
+
+    /// Back + "…" as round translucent buttons over the cover.
+    private func coverButtons(card: Card, payload: BoardPayload) -> some View {
+        HStack {
+            Button { dismiss() } label: { coverButtonLabel("chevron.left") }
+                .boardlyTapTarget("Back")
+            Spacer(minLength: 0)
+            if canEdit {
+                cardMenu(card: card, payload: payload) { coverButtonLabel("ellipsis") }
+            }
         }
-        .boardlyTapTarget("Close")
-        .padding(.leading, 16)
-        .padding(.top, 12)
+        .padding(.horizontal, 12)
+    }
+
+    /// Always dark on white, in both color schemes: it sits on a photo.
+    private func coverButtonLabel(_ systemImage: String) -> some View {
+        Image(systemName: systemImage)
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(.black.opacity(0.88))
+            .frame(width: 36, height: 36)
+            .background(.white.opacity(0.92), in: Circle())
+            .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
+    }
+
+    private func compactHeader(card: Card, payload: BoardPayload, showsTitle: Bool) -> some View {
+        HStack(spacing: 0) {
+            Button { dismiss() } label: {
+                Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold))
+            }
+            .boardlyTapTarget("Back")
+            Text(verbatim: card.name)
+                .font(.sans(15, .bold, relativeTo: .headline))
+                .lineLimit(1)
+                .opacity(showsTitle ? 1 : 0)
+                .accessibilityHidden(!showsTitle)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if canEdit {
+                cardMenu(card: card, payload: payload) {
+                    Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold))
+                }
+            }
+        }
+        .foregroundStyle(Color.boardlyInk)
+        .padding(.horizontal, 4)
+        .padding(.bottom, 2)
+        .background(Color.boardlyBackground.opacity(0.96).ignoresSafeArea(edges: .top))
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color.boardlySeparator).frame(height: 1).opacity(showsTitle ? 1 : 0)
+        }
+    }
+
+    private func cardMenu(
+        card: Card,
+        payload: BoardPayload,
+        @ViewBuilder label: () -> some View) -> some View
+    {
+        Menu {
+            Button { startEditingName(card) } label: {
+                SwiftUI.Label("Edit title", systemImage: "pencil")
+            }
+            Menu {
+                ForEach(payload.sortedLists().filter { $0.id != card.listId }) { list in
+                    Button { Task { await boardVM.moveCard(card, to: list) } } label: {
+                        Text(verbatim: list.name ?? String(localized: "Untitled"))
+                    }
+                }
+            } label: {
+                SwiftUI.Label("Move to", systemImage: "arrow.right")
+            }
+            Divider()
+            Button(role: .destructive) { showDeleteConfirm = true } label: {
+                SwiftUI.Label("Delete Card", systemImage: "trash")
+            }
+        } label: {
+            label()
+        }
+        .boardlyTapTarget("Card menu")
     }
 
     // MARK: - Content
@@ -112,59 +213,36 @@ struct CardDetailView: View {
                     coverHero(url: payload.coverURL(for: card))
                 }
 
-                VStack(alignment: .leading, spacing: 20) {
-                    labelRow(payload.labels(for: card))
-
-                    VStack(alignment: .leading, spacing: 5) {
-                        titleField(card: card)
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        labelRow(payload.labels(for: card)).padding(.bottom, 13)
+                        titleField(card: card).padding(.bottom, 7)
                         metaSubtitle(card: card, payload: payload)
                     }
+                    .padding(.bottom, 4)
 
-                    if canEdit { quickActions(card: card) }
+                    if canEdit { quickActions.padding(.bottom, 4) }
 
-                    if let due = card.dueDate {
-                        Button { showDueDateSheet = true } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "calendar")
-                                Text(due.formatted(.dateTime.weekday().day().month().hour().minute()))
-                                    .font(.boardlyCallout)
-                                Spacer(minLength: 0)
-                            }
-                            .foregroundStyle(due < Date() ? Color.boardlyDestructive : Color.accentColor)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 10)
-                            .background(Color.boardlySurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.boardlySeparator, lineWidth: 0.5))
-                        }
-                        .buttonStyle(.plain)
-                        // Not `.disabled`: the due date is information a viewer still
-                        // needs to read, and dimming it would hide it to say "you may
-                        // not edit this". It just stops being tappable.
-                        .allowsHitTesting(canEdit)
-                    }
-
-                    // The stopwatch writes to the card, so it's an editor affordance.
-                    if canEdit { chronoSection(card: card) }
+                    if let due = card.dueDate { dueDateSection(due, card: card) }
 
                     descriptionSection(card: card)
+
+                    ForEach(payload.taskLists(for: card)) { taskList in
+                        taskListSection(taskList: taskList, payload: payload)
+                    }
+
+                    customFieldsSection(card: card, payload: payload)
 
                     let cardAttachments = payload.attachments(for: card)
                     if !cardAttachments.isEmpty {
                         attachmentsSection(cardAttachments)
                     }
 
-                    customFieldsSection(card: card, payload: payload)
+                    // The stopwatch writes to the card, so it's an editor affordance.
+                    if canEdit { chronoSection(card: card) }
 
-                    ForEach(payload.taskLists(for: card)) { taskList in
-                        taskListSection(taskList: taskList, payload: payload)
-                    }
-
-                    commentsSection(card: card)
-                    if !actions.isEmpty { activitySection(payload: payload) }
-                    if canEdit {
-                        moveSection(card: card, payload: payload)
-                        deleteButton(card: card)
-                    }
+                    commentsSection(card: card).padding(.top, 6)
+                    if !actions.isEmpty { activitySection(payload: payload).padding(.top, 6) }
                 }
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -178,46 +256,44 @@ struct CardDetailView: View {
         }
         .ignoresSafeArea(edges: hasCover ? .top : [])
         .scrollDismissesKeyboard(.immediately)
-        .onAppear {
-            guard !didSeedEditState else { return }
-            didSeedEditState = true
-            editedDescription = card.description ?? ""
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top > (hasCover ? Self.coverHeight - 62 : 76)
+        } action: { _, scrolled in
+            isScrolled = scrolled
         }
     }
 
     // MARK: - Cover (shown only when the card has a cover attachment)
 
     private func coverHero(url: URL?) -> some View {
-        CoverImageView(url: url, height: 180 + topInset) { await boardVM.loadImage(url: $0) }
+        CoverImageView(url: url, height: Self.coverHeight + topInset) { await boardVM.loadImage(url: $0) }
     }
 
     // MARK: - Labels
 
     private func labelRow(_ labels: [BoardlyKit.Label]) -> some View {
-        HStack(spacing: 6) {
+        WrappingHStack(spacing: 6) {
             ForEach(labels) { label in
                 Button { showLabelsSheet = true } label: {
-                    Text(label.name ?? "•")
-                        .font(.sans(12, .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(Color(plankaLabel: label.color), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    LabelPill(label: label, size: 11, horizontalPadding: 10, verticalPadding: 3, cornerRadius: 7)
+                }
+                .buttonStyle(.plain)
+                .allowsHitTesting(canEdit)
+            }
+            if canEdit {
+                Button { showLabelsSheet = true } label: {
+                    Text("+ Label")
+                        .font(.sans(11, .bold, relativeTo: .caption))
+                        .foregroundStyle(Color.boardlyTextSecondary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 3)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .strokeBorder(Color.boardlyEmptyRing, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+                        .contentShape(Rectangle().inset(by: -10))
                 }
                 .buttonStyle(.plain)
             }
-            Button { showLabelsSheet = true } label: {
-                Text("+ Label")
-                    .font(.sans(12, .semibold))
-                    .foregroundStyle(Color.boardlyTextTertiary)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .stroke(Color.boardlySeparator, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
-            }
-            .buttonStyle(.plain)
-            Spacer(minLength: 0)
         }
     }
 
@@ -239,101 +315,154 @@ struct CardDetailView: View {
                 .foregroundStyle(Color.boardlyInk)
                 .onTapGesture {
                     guard canEdit else { return }
-                    editedName = card.name
-                    isEditingName = true
+                    startEditingName(card)
                 }
         }
     }
 
+    /// "in To Do · created by Alice · 3 days ago" — one catalog phrase per shape, so
+    /// each locale owns its word order. Names are interpolated as verbatim `Text`:
+    /// server data is never parsed as markdown.
     private func metaSubtitle(card: Card, payload: BoardPayload) -> some View {
         let listName = payload.sortedLists().first { $0.id == card.listId }?.name ?? "—"
+        let list = Text(verbatim: listName).fontWeight(.bold)
         let creator = card.creatorUserId.flatMap { id in payload.users.first { $0.id == id } }
+        let created = card.createdAt?.formatted(.relative(presentation: .named))
 
-        // Build with AttributedString (plain runs) so untrusted list/user names are
-        // never parsed as markdown; only the list name is bolded programmatically.
-        var text = AttributedString("in ")
-        var name = AttributedString(listName)
-        name.font = .sans(13, .bold)
-        text.append(name)
-        if let creator { text.append(AttributedString(" · created by \(creator.name)")) }
-        if let created = card.createdAt {
-            text.append(AttributedString(" · \(created.formatted(.relative(presentation: .named)))"))
+        let phrase = switch (creator?.name, created) {
+        case let (name?, created?): Text("in \(list) · created by \(name) · \(created)")
+        case let (name?, nil): Text("in \(list) · created by \(name)")
+        case let (nil, created?): Text("in \(list) · \(created)")
+        case (nil, nil): Text("in \(list)")
         }
-        return Text(text)
-            .font(.sans(13, .regular))
+        return phrase
+            .font(.sans(12.5, relativeTo: .subheadline))
             .foregroundStyle(Color.boardlyTextSecondary)
     }
 
-    // MARK: - Quick actions (Due date functional; others land in Phase 4)
+    // MARK: - Quick actions
 
-    private func quickActions(card _: Card) -> some View {
-        HStack(spacing: 8) {
-            quickAction("Members", systemImage: "person.2") { showMembersSheet = true }
-            quickAction("Due date", systemImage: "calendar") { showDueDateSheet = true }
-            quickAction("Attach", systemImage: "paperclip") { showAttachmentsSheet = true }
+    private var quickActions: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 9) {
+                quickAction("Members", systemImage: "person.2") { showMembersSheet = true }
+                quickAction("Due date", systemImage: "calendar") { showDueDateSheet = true }
+                quickAction("Attach", systemImage: "paperclip") { showAttachmentsSheet = true }
+            }
+            .padding(.horizontal, 20)
         }
+        // Bleed to the screen edges so a chip scrolls off rather than being cut.
+        .padding(.horizontal, -20)
     }
 
-    private func quickAction(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+    private func quickAction(
+        _ title: LocalizedStringKey,
+        systemImage: String,
+        action: @escaping () -> Void) -> some View
+    {
         Button(action: action) {
             HStack(spacing: 6) {
                 Image(systemName: systemImage)
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(Color.accentColor)
                 Text(title)
-                    .font(.sans(14, .semibold))
+                    .font(.sans(13, .semibold, relativeTo: .subheadline))
                     .foregroundStyle(Color.boardlyInk)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-            .background(Color.boardlySurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.horizontal, 13)
+            .padding(.vertical, 9)
+            .background(Color.boardlySurface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(Color.boardlySeparator, lineWidth: 1))
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .strokeBorder(Color.boardlySeparator, lineWidth: 1))
+            .contentShape(Rectangle().inset(by: -4))
         }
         .buttonStyle(.plain)
     }
 
+    private func dueDateSection(_ due: Date, card: Card) -> some View {
+        Button { showDueDateSheet = true } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "calendar")
+                Text(due.formatted(.dateTime.weekday().day().month().hour().minute()))
+                    .font(.sans(14, .semibold))
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(DueStatus(due: due, isCompleted: card.isDueCompleted == true).color)
+            .boardlyCard(padding: 13)
+        }
+        .buttonStyle(.plain)
+        // Not `.disabled`: the due date is information a viewer still needs to read, and
+        // dimming it would hide it to say "you may not edit this". It just stops being
+        // tappable.
+        .allowsHitTesting(canEdit)
+    }
+
+    /// Icon + bold title above or inside a section.
+    private func sectionHeader(_ title: LocalizedStringKey, systemImage: String) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: systemImage)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(Color.boardlyMuted)
+            Text(title)
+                .font(.boardlySectionTitle)
+                .foregroundStyle(Color.boardlyTextSecondary)
+            Spacer(minLength: 0)
+        }
+    }
+
     // MARK: - Description
 
+    /// Reads as plain text at its full height; tapping it (editors only) swaps in the
+    /// field. A viewer without a description sees no section at all — a placeholder
+    /// would invite them to do something the server will refuse.
     @ViewBuilder
     private func descriptionSection(card: Card) -> some View {
-        if canEdit {
-            VStack(alignment: .leading, spacing: 8) {
-                BoardlyFieldLabel("Description")
-                ZStack(alignment: .topLeading) {
-                    if editedDescription.isEmpty {
-                        Text("Add a description…")
-                            .font(.boardlyBody)
-                            .foregroundStyle(Color.boardlyTextTertiary)
-                            .padding(.top, 8)
-                            .padding(.leading, 4)
-                    }
-                    TextEditor(text: $editedDescription)
-                        .font(.boardlyBody)
-                        .foregroundStyle(Color.boardlyInk)
-                        .frame(minHeight: 80)
-                        .scrollContentBackground(.hidden)
-                }
-                if editedDescription != (card.description ?? "") {
+        let description = card.description ?? ""
+        if isEditingDescription, canEdit {
+            VStack(alignment: .leading, spacing: 9) {
+                sectionHeader("Description", systemImage: "text.alignleft")
+                // A vertical TextField grows with its content; a TextEditor would clip
+                // long text in a second scroll view nested in the page.
+                TextField("Add a description…", text: $editedDescription, axis: .vertical)
+                    .font(.sans(14))
+                    .lineSpacing(5)
+                    .foregroundStyle(Color.boardlyInk)
+                    .focused($descriptionFocused)
+                    .onAppear { descriptionFocused = true }
+                HStack(spacing: 20) {
+                    Spacer(minLength: 0)
+                    Button("Cancel") { isEditingDescription = false }
+                        .foregroundStyle(Color.boardlyTextSecondary)
                     Button("Save") { saveDescription(card: card) }
-                        .font(.boardlyCallout)
                         .foregroundStyle(Color.accentColor)
                 }
+                .font(.sans(14, .bold))
             }
             .boardlyCard()
-        } else if let description = card.description, !description.isEmpty {
-            // Read-only rendering for a viewer. An empty description simply drops the
-            // section — an editor's "Add a description…" placeholder would only be
-            // inviting them to do something the server will refuse.
-            VStack(alignment: .leading, spacing: 8) {
-                BoardlyFieldLabel("Description")
-                Text(verbatim: description)
-                    .font(.boardlyBody)
-                    .foregroundStyle(Color.boardlyInk)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+        } else if canEdit || !description.isEmpty {
+            Button {
+                editedDescription = description
+                isEditingDescription = true
+            } label: {
+                VStack(alignment: .leading, spacing: 9) {
+                    sectionHeader("Description", systemImage: "text.alignleft")
+                    Group {
+                        if description.isEmpty {
+                            Text("Add a description…").foregroundStyle(Color.boardlyTextTertiary)
+                        } else {
+                            Text(verbatim: description).foregroundStyle(Color.boardlyInk)
+                        }
+                    }
+                    .font(.sans(14))
+                    .lineSpacing(5)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .boardlyCard()
             }
-            .boardlyCard()
+            .buttonStyle(.plain)
+            .allowsHitTesting(canEdit)
         }
     }
 
@@ -341,7 +470,7 @@ struct CardDetailView: View {
 
     private func attachmentsSection(_ attachments: [Attachment]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            BoardlyFieldLabel("Attachments")
+            sectionHeader("Attachments", systemImage: "paperclip")
             VStack(spacing: 0) {
                 ForEach(Array(attachments.enumerated()), id: \.element.id) { index, attachment in
                     HStack(spacing: 12) {
@@ -372,11 +501,7 @@ struct CardDetailView: View {
         if !groups.isEmpty {
             Button { showCustomFieldsSheet = true } label: {
                 VStack(alignment: .leading, spacing: 16) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "square.grid.2x2").font(.boardlyMonoLabel)
-                        BoardlyFieldLabel("Custom Fields")
-                        Spacer(minLength: 0)
-                    }
+                    sectionHeader("Custom Fields", systemImage: "square.grid.2x2")
                     ForEach(groups) { group in
                         let fields = payload.fields(in: group)
                         VStack(alignment: .leading, spacing: 0) {
@@ -436,48 +561,54 @@ struct CardDetailView: View {
             HStack {
                 Text(taskList.name)
                     .font(.boardlySectionTitle)
-                    .foregroundStyle(Color.boardlyInk)
-                Spacer()
-                Text("\(completed)/\(tasks.count)")
-                    .font(.mono(12, .medium))
                     .foregroundStyle(Color.boardlyTextSecondary)
+                Spacer()
+                Text(verbatim: "\(completed)/\(tasks.count)")
+                    .font(.sans(12, .bold, relativeTo: .caption))
+                    .foregroundStyle(Color.accentColor)
             }
 
             if !tasks.isEmpty {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(Color.boardlySurfaceSecondary)
+                        Capsule().fill(Color.boardlyNeutralFill)
                         Capsule().fill(Color.accentColor)
                             .frame(width: geo.size.width * progress)
                     }
                 }
-                .frame(height: 5)
+                .frame(height: 6)
             }
 
             ForEach(tasks) { task in
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     Button { Task { await boardVM.toggleTask(task) } } label: {
                         ZStack {
                             if task.isCompleted {
                                 RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.accentColor)
-                                Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+                                Image(systemName: "checkmark").font(.system(size: 12, weight: .bold))
+                                    .foregroundStyle(Color.boardlyOnAccent)
                             } else {
                                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                                     .strokeBorder(Color.boardlyEmptyRing, lineWidth: 2)
                             }
                         }
-                        .frame(width: 22, height: 22)
+                        .frame(width: 21, height: 21)
+                        .contentShape(Rectangle().inset(by: -11))
                     }
                     .buttonStyle(.plain)
                     .disabled(!canEdit)
                     .accessibilityLabel(task.isCompleted ? "Mark task incomplete" : "Mark task complete")
 
-                    Text(task.name)
-                        .font(.boardlyBody)
+                    Text(verbatim: task.name)
+                        .font(.sans(14))
                         .strikethrough(task.isCompleted)
-                        .foregroundStyle(task.isCompleted ? Color.boardlyTextSecondary : Color.boardlyInk)
+                        .foregroundStyle(task.isCompleted ? Color.boardlyMuted : Color.boardlyInk)
 
                     Spacer(minLength: 0)
+
+                    if let assignee = payload.users.first(where: { $0.id == task.assigneeUserId }) {
+                        AvatarView(name: assignee.name, size: 22, bordered: false)
+                    }
                 }
                 .swipeActions(edge: .trailing) {
                     if canEdit {
@@ -505,7 +636,7 @@ struct CardDetailView: View {
                     taskFieldFocused = true
                 } label: {
                     SwiftUI.Label("Add a task", systemImage: "plus")
-                        .font(.boardlyCallout)
+                        .font(.sans(13.5, .semibold))
                         .foregroundStyle(Color.boardlyTextSecondary)
                 }
             }
@@ -513,7 +644,7 @@ struct CardDetailView: View {
         .boardlyCard()
     }
 
-    // MARK: - Comments (read-only count for now; full thread arrives in Phase 4)
+    // MARK: - Timer, activity, comments
 
     private func chronoSection(card: Card) -> some View {
         let sw = card.stopwatchValue
@@ -546,15 +677,7 @@ struct CardDetailView: View {
 
     private func activitySection(payload: BoardPayload) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "clock.arrow.circlepath")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color.boardlyTextSecondary)
-                Text("Activity")
-                    .font(.boardlySectionTitle)
-                    .foregroundStyle(Color.boardlyInk)
-                Spacer(minLength: 0)
-            }
+            sectionHeader("Activity", systemImage: "clock.arrow.circlepath")
             ForEach(actions) { action in
                 let author = payload.users.first { $0.id == action.userId }
                 HStack(alignment: .top, spacing: 10) {
@@ -576,30 +699,22 @@ struct CardDetailView: View {
     }
 
     private func actionText(_ action: Action, author: User?) -> String {
-        let who = author?.name ?? "Someone"
+        let who = author?.name ?? String(localized: "Someone")
         switch action.type {
-        case "createCard": return "\(who) created the card"
-        case "moveCard": return "\(who) moved the card"
-        case "addMemberToCard": return "\(who) added a member"
-        case "removeMemberFromCard": return "\(who) removed a member"
-        case "completeTask": return "\(who) completed a task"
-        case "uncompleteTask": return "\(who) reopened a task"
-        default: return "\(who) updated the card"
+        case "createCard": return String(localized: "\(who) created the card")
+        case "moveCard": return String(localized: "\(who) moved the card")
+        case "addMemberToCard": return String(localized: "\(who) added a member")
+        case "removeMemberFromCard": return String(localized: "\(who) removed a member")
+        case "completeTask": return String(localized: "\(who) completed a task")
+        case "uncompleteTask": return String(localized: "\(who) reopened a task")
+        default: return String(localized: "\(who) updated the card")
         }
     }
 
     private func commentsSection(card: Card) -> some View {
         let count = commentsLoaded ? comments.count : (card.commentsTotal ?? 0)
         return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "bubble.left")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color.boardlyTextSecondary)
-                Text("Comments · \(count)")
-                    .font(.boardlySectionTitle)
-                    .foregroundStyle(Color.boardlyInk)
-                Spacer(minLength: 0)
-            }
+            sectionHeader("Comments · \(count)", systemImage: "bubble.left")
 
             if commentsLoaded, comments.isEmpty {
                 Text("No comments yet.")
@@ -626,26 +741,29 @@ struct CardDetailView: View {
     private var commentInputBar: some View {
         HStack(spacing: 10) {
             if let user = boardVM.currentUser {
-                AvatarView(name: user.name, size: 32, bordered: false)
+                AvatarView(name: user.name, size: 30, bordered: false)
             }
             TextField("Add a comment…", text: $newComment, axis: .vertical)
-                .font(.boardlyBody)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .background(Color.boardlySurfaceSecondary, in: Capsule())
+                .font(.sans(14))
+                .padding(.horizontal, 15)
+                .padding(.vertical, 10)
+                .background(Color.boardlyNeutralFill, in: RoundedRectangle(cornerRadius: 19, style: .continuous))
             Button { sendComment() } label: {
                 Image(systemName: "paperplane.fill")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 40, height: 40)
+                    .foregroundStyle(Color.boardlyOnAccent)
+                    .frame(width: 38, height: 38)
                     .background(Color.accentColor, in: Circle())
             }
             .accessibilityLabel("Send comment")
             .disabled(newComment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .background(.ultraThinMaterial)
+        .padding(.vertical, 10)
+        .background(Color.boardlyHeaderSurface)
+        .overlay(alignment: .top) {
+            Rectangle().fill(Color.boardlySeparator).frame(height: 1)
+        }
     }
 
     private func sendComment() {
@@ -659,46 +777,20 @@ struct CardDetailView: View {
         }
     }
 
-    // MARK: - Move / Delete
-
-    private func moveSection(card: Card, payload: BoardPayload) -> some View {
-        let otherLists = payload.sortedLists().filter { $0.id != card.listId }
-        return VStack(alignment: .leading, spacing: 12) {
-            BoardlyFieldLabel("Move to")
-            ForEach(otherLists) { list in
-                Button {
-                    Task { await boardVM.moveCard(card, to: list) }
-                } label: {
-                    HStack {
-                        SwiftUI.Label(list.name ?? "Untitled", systemImage: "arrow.right")
-                            .font(.boardlyBody)
-                            .foregroundStyle(Color.boardlyInk)
-                        Spacer()
-                    }
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .boardlyCard()
-    }
-
-    private func deleteButton(card: Card) -> some View {
-        Button(role: .destructive) {
-            Task {
-                await boardVM.deleteCard(card)
-                dismiss()
-            }
-        } label: {
-            SwiftUI.Label("Delete Card", systemImage: "trash")
-                .font(.sans(15, .semibold))
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
-                .background(Color.boardlyDestructive, in: Capsule())
-        }
-    }
-
     // MARK: - Helpers & actions
+
+    private func startEditingName(_ card: Card) {
+        editedName = card.name
+        isEditingName = true
+    }
+
+    private func deleteCard() {
+        guard let card else { return }
+        Task {
+            await boardVM.deleteCard(card)
+            dismiss()
+        }
+    }
 
     private func saveCardName(card: Card) {
         let name = editedName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -710,7 +802,12 @@ struct CardDetailView: View {
     }
 
     private func saveDescription(card: Card) {
-        Task { await boardVM.updateCard(card, patch: CardPatch(description: editedDescription)) }
+        guard editedDescription != (card.description ?? "") else { isEditingDescription = false; return }
+        Task {
+            await boardVM.updateCard(card, patch: CardPatch(description: editedDescription))
+            // Keep the draft on screen if the save failed, rather than discarding it.
+            if boardVM.error == nil { isEditingDescription = false }
+        }
     }
 
     private func submitTask(taskList: TaskList) {
@@ -759,29 +856,31 @@ private struct CommentBubble: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            AvatarView(name: author?.name ?? "?", size: 32, bordered: false)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(author?.name ?? "User")
-                        .font(.sans(14, .semibold))
+            AvatarView(name: author?.name ?? "?", size: 30, bordered: false)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 4) {
+                    Text(verbatim: author?.name ?? String(localized: "User"))
+                        .font(.sans(12.5, .bold, relativeTo: .subheadline))
                         .foregroundStyle(Color.boardlyInk)
                     if let date = comment.createdAt {
-                        Text("· \(date.formatted(.relative(presentation: .named)))")
-                            .font(.boardlyMonoCaption)
-                            .foregroundStyle(Color.boardlyTextTertiary)
+                        Text(verbatim: "· \(date.formatted(.relative(presentation: .named)))")
+                            .font(.sans(11, .medium, relativeTo: .caption))
+                            .foregroundStyle(Color.boardlyTextSecondary)
                     }
                     Spacer(minLength: 0)
                 }
-                Text(comment.text)
-                    .font(.boardlyBody)
+                .lineLimit(1)
+                Text(verbatim: comment.text)
+                    .font(.sans(13.5))
+                    .lineSpacing(4)
                     .foregroundStyle(Color.boardlyInk)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .padding(.horizontal, 13)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .boardlySurfaceCard(cornerRadius: 13)
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.boardlySurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.boardlySeparator, lineWidth: 0.5))
         .contextMenu {
             if canDelete {
                 Button(role: .destructive, action: onDelete) {

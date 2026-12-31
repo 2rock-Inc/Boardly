@@ -183,7 +183,7 @@
             ],
             "cards": [
               { "id": "c1", "boardId": "b1", "listId": "l1", "name": "New home page — visual exploration", "position": 1, "dueDate": "2026-10-12T09:00:00.000Z", "commentsTotal": 2, "creatorUserId": "u1", "createdAt": "2026-06-29T09:00:00.000Z", "coverAttachmentId": "at1", "stopwatch": { "total": 5040, "startedAt": null } },
-              { "id": "c2", "boardId": "b1", "listId": "l1", "name": "Reusable card component in SwiftUI", "position": 2 },
+              { "id": "c2", "boardId": "b1", "listId": "l1", "name": "Reusable card component in SwiftUI", "position": 2, "description": "One component for kanban, list and grid.\\n\\n- Labels, due date, tasks, members\\n- Long descriptions must show in full, without a nested scroll view\\n- Light and dark" },
               { "id": "c3", "boardId": "b1", "listId": "l1", "name": "List the screens to redesign", "position": 3 },
               { "id": "c7", "boardId": "b1", "listId": "l1", "name": "Audit spacing & typography scale", "position": 4, "commentsTotal": 1 },
               { "id": "c8", "boardId": "b1", "listId": "l1", "name": "Dark mode color ramp", "position": 5, "dueDate": "2026-07-20T09:00:00.000Z" },
@@ -374,7 +374,8 @@
             NavigationStack {
                 Group {
                     if vm.payload != nil {
-                        CardDetailView(cardId: "c1", boardVM: vm)
+                        // c1 has a cover, c2 (`-plain`) does not.
+                        CardDetailView(cardId: CommandLine.arguments.contains("-plain") ? "c2" : "c1", boardVM: vm)
                     } else {
                         ProgressView().tint(.accentColor)
                     }

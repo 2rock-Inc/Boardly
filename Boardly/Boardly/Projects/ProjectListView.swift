@@ -161,9 +161,8 @@ struct ProjectListView: View {
                 .autocorrectionDisabled()
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 15)
-        .background(Color.boardlySurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .shadow(color: .black.opacity(0.05), radius: 6, y: 2)
+        .padding(.vertical, 12)
+        .background(Color.boardlyNeutralFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private var emptyState: some View {

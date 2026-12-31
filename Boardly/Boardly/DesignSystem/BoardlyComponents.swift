@@ -5,7 +5,7 @@ struct BoardlyPrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.sans(17, .bold))
-            .foregroundStyle(.white)
+            .foregroundStyle(Color.boardlyOnAccent)
             .frame(maxWidth: .infinity, minHeight: 54)
             .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
             .opacity(configuration.isPressed ? 0.85 : 1)
@@ -35,14 +35,34 @@ extension ButtonStyle where Self == BoardlySecondaryButtonStyle {
     static var boardlySecondary: BoardlySecondaryButtonStyle { .init() }
 }
 
-/// Card surface used across the app — rounded, raised off the paper background.
+/// The raised surface every card sits on. Light mode separates it with a soft shadow;
+/// a shadow is invisible on a dark background, so dark mode draws a hairline border
+/// instead (`BoardlyCardBorder` is transparent in light mode).
+struct BoardlySurfaceCard: ViewModifier {
+    var cornerRadius: CGFloat = 14
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        content
+            .background(Color.boardlySurface)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Color.boardlyCardBorder, lineWidth: 1))
+            .shadow(color: .black.opacity(0.07), radius: 1.5, x: 0, y: 1)
+    }
+}
+
+extension View {
+    func boardlySurfaceCard(cornerRadius: CGFloat = 14) -> some View {
+        modifier(BoardlySurfaceCard(cornerRadius: cornerRadius))
+    }
+}
+
+/// Padded card surface used across the app — rounded, raised off the paper background.
 struct BoardlyCard: ViewModifier {
     var padding: CGFloat = 16
     func body(content: Content) -> some View {
         content
             .padding(padding)
-            .background(Color.boardlySurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .shadow(color: .black.opacity(0.06), radius: 3, x: 0, y: 1)
+            .boardlySurfaceCard()
     }
 }
 
@@ -106,11 +126,11 @@ struct AvatarView: View {
 
     var body: some View {
         Text(initials.isEmpty ? "?" : initials)
-            .font(.mono(size * 0.34, .semibold))
+            .font(.sans(size * 0.4, .bold))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
             .background(color, in: Circle())
-            .overlay(bordered ? Circle().stroke(Color.boardlySurface, lineWidth: 2) : nil)
+            .overlay(bordered ? Circle().stroke(Color.boardlySurface, lineWidth: 1.5) : nil)
     }
 }
 
@@ -155,7 +175,7 @@ struct SelectionToggle: View {
                 Circle().fill(Color.accentColor)
                 Image(systemName: "checkmark")
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.boardlyOnAccent)
             } else {
                 Circle().strokeBorder(Color.boardlyEmptyRing, lineWidth: 2)
             }
