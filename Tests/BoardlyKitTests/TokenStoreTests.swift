@@ -51,3 +51,5 @@ struct TokenStoreTests {
         #expect(try storeA.loadToken() == "tokenA")
     }
 }
+
+#warning("Temporary: shows whether Xcode Cloud builds BoardlyKitTests")
