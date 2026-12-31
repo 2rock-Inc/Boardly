@@ -4,12 +4,17 @@ public struct PlankaClient: Sendable {
     public let profile: ServerProfile
     private let tokenStore: TokenStore
     private let httpClient: any HTTPClient
+    /// Called when the server has refused this profile's *current* token, after that
+    /// token has been cleared. Never called for a refused sign-in attempt.
+    private let onSessionExpired: (@Sendable () -> Void)?
 
     public init(
         profile: ServerProfile,
         tokenStore: TokenStore,
-        httpClient: any HTTPClient = URLSessionHTTPClient())
+        httpClient: any HTTPClient = URLSessionHTTPClient(),
+        onSessionExpired: (@Sendable () -> Void)? = nil)
     {
+        self.onSessionExpired = onSessionExpired
         self.profile = profile
         self.tokenStore = tokenStore
         self.httpClient = httpClient
@@ -23,7 +28,7 @@ public struct PlankaClient: Sendable {
             "Validate instance",
             metadata: ["url": profile.baseURL.absoluteString])
         let request = try buildRequest(method: "GET", path: "/bootstrap", requiresAuth: false)
-        let response: Response = try await execute(request)
+        let response: Response = try await execute(request, usesSession: false)
         BoardlyLog.tag(.network).icon("✅").info("Instance reachable")
         return response.item
     }
@@ -42,7 +47,7 @@ public struct PlankaClient: Sendable {
             metadata: ["user": emailOrUsername])
         let body = try JSONEncoder().encode(Body(emailOrUsername: emailOrUsername, password: password))
         let request = try buildRequest(method: "POST", path: "/access-tokens", body: body, requiresAuth: false)
-        let response: Response = try await execute(request)
+        let response: Response = try await execute(request, usesSession: false)
         try tokenStore.saveToken(response.item)
         BoardlyLog.tag(.auth).icon("✅").info(
             "Login succeeded",
@@ -64,7 +69,7 @@ public struct PlankaClient: Sendable {
             path: "/terms",
             queryItems: query,
             requiresAuth: false)
-        let response: Response = try await execute(request)
+        let response: Response = try await execute(request, usesSession: false)
         return response.item
     }
 
@@ -90,7 +95,7 @@ public struct PlankaClient: Sendable {
             path: "/access-tokens/accept-terms",
             body: body,
             requiresAuth: false)
-        let response: Response = try await execute(request)
+        let response: Response = try await execute(request, usesSession: false)
         try tokenStore.saveToken(response.item)
         BoardlyLog.tag(.auth).icon("✅").info("Terms accepted, token stored")
     }
@@ -108,7 +113,7 @@ public struct PlankaClient: Sendable {
             path: "/access-tokens/exchange-with-oidc",
             body: body,
             requiresAuth: false)
-        let response: Response = try await execute(request)
+        let response: Response = try await execute(request, usesSession: false)
         try tokenStore.saveToken(response.item)
         BoardlyLog.tag(.auth).icon("✅").info("OIDC login succeeded")
     }
@@ -120,11 +125,20 @@ public struct PlankaClient: Sendable {
         return PlankaJWT.userId(from: token)
     }
 
+    /// Like `currentUserId()`, but lets an unreadable Keychain surface as itself rather
+    /// than as "not signed in".
+    private func requireUserId() throws -> String {
+        guard let token = try tokenStore.loadToken(), let id = PlankaJWT.userId(from: token) else {
+            throw PlankaAPIError.unauthorized
+        }
+        return id
+    }
+
     /// The full current-user record plus the notification services sideloaded by
     /// `GET /users/{id}`. Needed to gate admin-only UI on `role == "admin"`,
     /// populate the profile screen, and list the user's notification services.
     public func getCurrentUser() async throws -> CurrentUserPayload {
-        guard let id = currentUserId() else { throw PlankaAPIError.unauthorized }
+        let id = try requireUserId()
         struct Included: Decodable { let notificationServices: [NotificationService]? }
         struct Response: Decodable { let item: User; let included: Included? }
         let request = try buildRequest(method: "GET", path: "/users/\(id)")
@@ -137,7 +151,7 @@ public struct PlankaClient: Sendable {
     /// Update the current user's preferences (e.g. `defaultHomeView`,
     /// `defaultEditorMode`) via `PATCH /users/{id}`.
     public func updateCurrentUser(patch: UserPatch) async throws -> User {
-        guard let id = currentUserId() else { throw PlankaAPIError.unauthorized }
+        let id = try requireUserId()
         struct Response: Decodable { let item: User }
         let body = try JSONEncoder().encode(patch)
         let request = try buildRequest(method: "PATCH", path: "/users/\(id)", body: body)
@@ -808,11 +822,11 @@ public struct PlankaClient: Sendable {
 
     public func logout() async throws {
         BoardlyLog.tag(.auth).icon("🔓").info("Logout")
-        let request = try buildRequest(method: "DELETE", path: "/access-tokens/me")
         // Best-effort server-side revoke; the local token is cleared regardless
         // so an expired/invalid token (which 401s here) still logs the user out.
         do {
-            try await executeVoid(request)
+            let request = try buildRequest(method: "DELETE", path: "/access-tokens/me")
+            _ = try await performRequest(request, usesSession: false)
         } catch {
             BoardlyLog.tag(.auth).icon("⚠️").warning("Logout request failed; clearing local token anyway")
         }
@@ -849,7 +863,9 @@ public struct PlankaClient: Sendable {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.httpBody = body
 
-        if requiresAuth, let token = try? tokenStore.loadToken() {
+        // An unreadable Keychain must fail the request here. Sending it without a token
+        // would earn a 401 that looks exactly like an expired session.
+        if requiresAuth, let token = try tokenStore.loadToken() {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
 
@@ -899,7 +915,7 @@ public struct PlankaClient: Sendable {
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.httpBody = body
-        if let token = try? tokenStore.loadToken() {
+        if let token = try tokenStore.loadToken() {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
         return request
@@ -907,8 +923,10 @@ public struct PlankaClient: Sendable {
 
     // MARK: - Execution
 
-    private func execute<T: Decodable>(_ request: URLRequest) async throws -> T {
-        let (data, _) = try await performRequest(request)
+    /// `usesSession` is false for the sign-in endpoints, where a 401 is about the
+    /// credentials just submitted and says nothing about a token already stored.
+    private func execute<T: Decodable>(_ request: URLRequest, usesSession: Bool = true) async throws -> T {
+        let (data, _) = try await performRequest(request, usesSession: usesSession)
         do {
             return try JSONDecoder.planka.decode(T.self, from: data)
         } catch {
@@ -930,7 +948,43 @@ public struct PlankaClient: Sendable {
         _ = try await performRequest(request)
     }
 
-    private func performRequest(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+    /// End the stored session after a 401, but only on proof that it is really over.
+    ///
+    /// - The body must carry PLANKA's own `E_UNAUTHORIZED`: a reverse proxy or a captive
+    ///   portal can answer 401 too, and knows nothing about our token.
+    /// - The refused token must still be the stored one. A slow response to a request made
+    ///   before signing in again would otherwise delete the brand-new token. It also means
+    ///   concurrent 401s report a single expiry.
+    private func endSessionIfRefused(_ request: URLRequest, plankaCode: String?) {
+        var metadata: [String: Any] = ["path": request.url?.path ?? "?"]
+        guard plankaCode == "E_UNAUTHORIZED" else {
+            BoardlyLog.tag(.auth).icon("⚠️").warning("401 not issued by PLANKA — token kept", metadata: metadata)
+            return
+        }
+        let sent = request.value(forHTTPHeaderField: "Authorization")
+        do {
+            let stored = try tokenStore.loadToken()
+            guard sent == stored.map({ "Bearer \($0)" }) else {
+                BoardlyLog.tag(.auth).icon("⚠️").warning("401 for a superseded token — ignored", metadata: metadata)
+                return
+            }
+            // Tells an expiry apart from a session revoked on the server.
+            if let expiry = stored.flatMap(PlankaJWT.expirationDate(from:)) {
+                metadata["tokenExpiry"] = expiry.formatted(.iso8601)
+            }
+            try tokenStore.clearToken()
+        } catch {
+            BoardlyLog.tag(.auth).icon("❌").error("401, but the Keychain is unavailable", error: error, metadata: metadata)
+            return
+        }
+        BoardlyLog.tag(.auth).icon("⚠️").warning("Session refused by PLANKA — token cleared", metadata: metadata)
+        onSessionExpired?()
+    }
+
+    private func performRequest(
+        _ request: URLRequest,
+        usesSession: Bool = true) async throws -> (Data, HTTPURLResponse)
+    {
         let method = request.httpMethod ?? "?"
         let path = request.url?.path ?? "?"
         BoardlyLog.tag(.network).icon("📡").info("→ \(method) \(path)")
@@ -960,13 +1014,8 @@ public struct PlankaClient: Sendable {
             var meta: [String: Any] = ["path": path]
             if let code = plankaCode { meta["code"] = code }
             if http.statusCode == 401 {
-                // Clear the dead token here, regardless of the parsed PLANKA code:
-                // the code mapping below throws before the status switch is reached,
-                // so a real E_UNAUTHORIZED 401 would otherwise never clear it.
-                try? tokenStore.clearToken()
-                BoardlyLog.tag(.auth).icon("⚠️").warning(
-                    "401 Unauthorized — token cleared",
-                    metadata: meta)
+                BoardlyLog.tag(.network).icon("⚠️").warning("← 401 \(method) \(path)", metadata: meta)
+                if usesSession { endSessionIfRefused(request, plankaCode: plankaCode) }
             } else if http.statusCode >= 500 {
                 BoardlyLog.tag(.network).icon("❌").error(
                     "← \(http.statusCode) \(method) \(path)",
