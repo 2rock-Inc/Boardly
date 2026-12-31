@@ -40,6 +40,9 @@ protocol DeviceAuthenticating {
 }
 
 struct DeviceAuthenticator: DeviceAuthenticating {
+    /// Nonisolated so it can be a default argument of `AppLock.init`.
+    nonisolated init() {}
+
     var method: DeviceAuthenticationMethod {
         let context = LAContext()
         // `biometryType` is only filled in by `canEvaluatePolicy`, and is set even when
