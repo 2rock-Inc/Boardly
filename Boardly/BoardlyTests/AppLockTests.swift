@@ -8,10 +8,13 @@ struct AppLockTests {
     private final class FakeAuthenticator: DeviceAuthenticating {
         var result: DeviceAuthenticationResult = .success
         var prompts = 0
+        /// Runs while the prompt is on screen.
+        var duringPrompt: (() -> Void)?
         let method = DeviceAuthenticationMethod.faceID
 
         func authenticate(reason _: String) async -> DeviceAuthenticationResult {
             prompts += 1
+            duringPrompt?()
             return result
         }
     }
@@ -87,6 +90,21 @@ struct AppLockTests {
         authenticator.result = .success
         await sut.unlock()
         #expect(!sut.isLocked)
+    }
+
+    @Test("leaving the app during the prompt brings it back on return")
+    func interruptedPromptIsRepeated() async {
+        let sut = makeSut(enabled: true)
+        authenticator.result = .failure
+        authenticator.duringPrompt = { sut.didEnterBackground() }
+        await sut.didBecomeActive()
+        #expect(sut.isLocked)
+
+        authenticator.duringPrompt = nil
+        authenticator.result = .success
+        await sut.didBecomeActive()
+        #expect(!sut.isLocked)
+        #expect(authenticator.prompts == 2)
     }
 
     @Test("removing the device passcode turns the lock off instead of locking the user out")

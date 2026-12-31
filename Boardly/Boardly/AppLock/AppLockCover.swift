@@ -115,6 +115,8 @@ private struct AppLockView: View {
                 }
             }
         }
+        // The keyboard of the screen underneath must not push the logo and button around.
+        .ignoresSafeArea(.keyboard)
         .preferredColorScheme(AppTheme(rawValue: appearanceRaw)?.colorScheme)
     }
 }

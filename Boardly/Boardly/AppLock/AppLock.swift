@@ -46,7 +46,8 @@ final class AppLock {
     func didEnterBackground() {
         guard isEnabled else { return }
         isLocked = true
-        if !isAuthenticating { shouldPrompt = true }
+        // Even mid-prompt: iOS cancels a prompt the user walks away from.
+        shouldPrompt = true
     }
 
     func didBecomeActive() async {
