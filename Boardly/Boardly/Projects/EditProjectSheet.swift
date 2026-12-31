@@ -342,19 +342,22 @@ private struct BackgroundTab: View {
                 ZStack { Color.black.opacity(0.12).ignoresSafeArea(); ProgressView().tint(Color.boardlyInk) }
             }
         }
-        .task(id: photoItem) {
-            guard let item = photoItem else { return }
-            isUploading = true
-            defer { isUploading = false }
-            photoItem = nil
-            if let data = try? await item.loadTransferable(type: Data.self),
-               let uiImage = UIImage(data: data),
-               let jpeg = uiImage.jpegData(compressionQuality: 0.9)
-            {
-                _ = await viewModel.uploadImage(data: jpeg, fileName: "background.jpg", mimeType: "image/jpeg", using: client)
-            } else {
-                viewModel.error = String(localized: "Unreadable image.")
-            }
+        // Not `.task(id: photoItem)`: resetting the item, or leaving this tab, would cancel the upload.
+        .onChange(of: photoItem) { _, item in Task { await upload(item) } }
+    }
+
+    private func upload(_ item: PhotosPickerItem?) async {
+        guard let item else { return }
+        isUploading = true
+        defer { isUploading = false }
+        photoItem = nil
+        if let data = try? await item.loadTransferable(type: Data.self),
+           let uiImage = UIImage(data: data),
+           let jpeg = uiImage.jpegData(compressionQuality: 0.9)
+        {
+            _ = await viewModel.uploadImage(data: jpeg, fileName: "background.jpg", mimeType: "image/jpeg", using: client)
+        } else {
+            viewModel.error = String(localized: "Unreadable image.")
         }
     }
 

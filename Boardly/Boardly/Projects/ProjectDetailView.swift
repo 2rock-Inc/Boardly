@@ -229,7 +229,7 @@ final class ProjectDetailViewModel {
                 id: id, patch: ProjectPatch(backgroundType: "image", backgroundImageId: image.id))
             return true
         } catch {
-            self.error = String(localized: "Failed to upload the background image.")
+            self.error = localizedErrorMessage(error)
             return false
         }
     }
