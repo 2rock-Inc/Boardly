@@ -51,6 +51,3 @@ struct TokenStoreTests {
         #expect(try storeA.loadToken() == "tokenA")
     }
 }
-
-@Test("temporary: fails on purpose, to see Xcode Cloud run these tests")
-func xcodeCloudCanary() { #expect(Bool(false)) }
