@@ -271,8 +271,7 @@ struct ProfileView: View {
                     .foregroundStyle(Color.boardlyDestructive)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .padding(.vertical, 6)
-                    .background(Color.boardlySurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .shadow(color: .black.opacity(0.06), radius: 3, y: 1)
+                    .boardlySurfaceCard()
             }
             .buttonStyle(.plain)
         }

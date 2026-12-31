@@ -1,120 +1,92 @@
 import BoardlyKit
 import SwiftUI
 
+/// A card as it appears in a kanban column.
 struct CardRowView: View {
     let card: Card
-    let taskLists: [TaskList]
     let tasks: [PlankaTask]
     var labels: [BoardlyKit.Label] = []
     var members: [User] = []
+    var attachmentCount = 0
     /// Cover image URL, resolved from the card's cover attachment (nil = no cover).
     var coverURL: URL?
     /// Image byte loader (goes through the board's cache); nil in previews.
     var loadImage: ((URL) async -> Data?)?
 
-    private var totalTasks: Int { tasks.count }
     private var completedTasks: Int { tasks.filter(\.isCompleted).count }
-    private var hasTasks: Bool { totalTasks > 0 }
     private var commentsTotal: Int { card.commentsTotal ?? 0 }
     private var stopwatch: Stopwatch? { card.stopwatchValue }
     private var hasMeta: Bool {
-        hasTasks || card.dueDate != nil || commentsTotal > 0 || stopwatch != nil || !members.isEmpty
-    }
-
-    private var dueDateColor: Color {
-        guard let due = card.dueDate else { return .boardlyTextSecondary }
-        if card.isDueCompleted == true { return .labelGreen }
-        return due < Date() ? .boardlyDestructive : .accentColor
+        !tasks.isEmpty || card.dueDate != nil || commentsTotal > 0 || attachmentCount > 0
+            || stopwatch != nil || !members.isEmpty
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let coverURL, let loadImage {
-                CardCoverThumbnail(url: coverURL, load: loadImage)
+                CardCoverThumbnail(url: coverURL, height: 84, load: loadImage)
             }
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) {
                 if !labels.isEmpty {
-                    HStack(spacing: 5) {
-                        ForEach(labels) { label in
-                            Text(label.name ?? "•")
-                                .font(.sans(11, .semibold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 2)
-                                .background(Color(plankaLabel: label.color), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        }
+                    WrappingHStack {
+                        ForEach(labels) { LabelPill(label: $0) }
                     }
+                    .padding(.bottom, 8)
                 }
 
-                Text(card.name)
-                    .font(.sans(15, .semibold))
+                Text(verbatim: card.name)
+                    .font(.sans(14.5, .semibold))
+                    .lineSpacing(2)
                     .foregroundStyle(Color.boardlyInk)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
 
-                if hasMeta {
-                    HStack(spacing: 10) {
-                        if let due = card.dueDate {
-                            metaChip(
-                                systemImage: "calendar",
-                                text: due.formatted(.dateTime.month(.abbreviated).day()),
-                                color: dueDateColor)
-                        }
-                        if hasTasks {
-                            metaChip(
-                                systemImage: "checklist",
-                                text: "\(completedTasks)/\(totalTasks)",
-                                color: completedTasks == totalTasks ? .labelGreen : .boardlyTextSecondary)
-                        }
-                        if let stopwatch {
-                            metaChip(
-                                systemImage: "stopwatch",
-                                text: compactDuration(stopwatch.elapsed()),
-                                color: stopwatch.isRunning ? .accentColor : .boardlyTextSecondary)
-                        }
-                        if commentsTotal > 0 {
-                            metaChip(systemImage: "bubble.left", text: "\(commentsTotal)", color: .boardlyTextSecondary)
-                        }
-                        Spacer(minLength: 0)
-                        if !members.isEmpty {
-                            HStack(spacing: -6) {
-                                ForEach(members.prefix(3)) { user in
-                                    AvatarView(name: user.name, size: 22)
-                                }
-                            }
-                        }
-                    }
-                }
+                if hasMeta { metaRow.padding(.top, 11) }
             }
-            .padding(12)
+            .padding(.horizontal, 13)
+            .padding(.top, 11)
+            .padding(.bottom, 13)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.boardlySurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .shadow(color: .black.opacity(0.06), radius: 3, x: 0, y: 1)
+        .boardlySurfaceCard()
     }
 
-    private func metaChip(systemImage: String, text: String, color: Color) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: systemImage)
-                .font(.system(size: 10, weight: .semibold))
-            Text(text)
-                .font(.sans(12, .medium))
+    private var metaRow: some View {
+        HStack(spacing: 11) {
+            if let stopwatch { StopwatchPill(stopwatch: stopwatch) }
+            if let due = card.dueDate {
+                let isCompleted = card.isDueCompleted == true
+                HStack(spacing: 4) {
+                    Image(systemName: "calendar")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(DueStatus(due: due, isCompleted: isCompleted).color)
+                    DueDateText(due: due, isCompleted: isCompleted)
+                        .font(.sans(11.5, .bold, relativeTo: .caption))
+                }
+            }
+            if !tasks.isEmpty { metaItem("checkmark.square", "\(completedTasks)/\(tasks.count)") }
+            if attachmentCount > 0 { metaItem("paperclip", "\(attachmentCount)") }
+            if commentsTotal > 0 { metaItem("bubble.left", "\(commentsTotal)") }
+            Spacer(minLength: 0)
+            if !members.isEmpty { MemberStack(members: members) }
         }
-        .foregroundStyle(color)
+        .lineLimit(1)
     }
 
-    /// Compact elapsed time for a card chip: `1h05` with hours, else `42m`.
-    private func compactDuration(_ seconds: Int) -> String {
-        let h = seconds / 3600, m = (seconds % 3600) / 60
-        return h > 0 ? "\(h)h\(String(format: "%02d", m))" : "\(m)m"
+    private func metaItem(_ systemImage: String, _ value: String) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: systemImage).font(.system(size: 11, weight: .medium))
+            Text(verbatim: value).font(.sans(11.5, .semibold, relativeTo: .caption))
+        }
+        .foregroundStyle(Color.boardlyTextSecondary)
     }
 }
 
-/// Edge-to-edge cover thumbnail for a kanban card (80pt tall, rounded top only).
-private struct CardCoverThumbnail: View {
+/// Edge-to-edge cover thumbnail at the top of a card.
+struct CardCoverThumbnail: View {
     let url: URL
+    let height: CGFloat
     let load: (URL) async -> Data?
     @State private var image: UIImage?
 
@@ -127,7 +99,7 @@ private struct CardCoverThumbnail: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 80)
+        .frame(height: height)
         .clipped()
         .task(id: url) { image = await load(url).flatMap(UIImage.init(data:)) }
     }
