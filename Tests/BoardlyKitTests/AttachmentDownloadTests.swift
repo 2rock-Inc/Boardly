@@ -6,10 +6,10 @@ private func attachment(
     id: String = "at1",
     type: String = "file",
     name: String = "Report.pdf",
-    data: String = #"{ "url": "https://planka.example.com/attachments/at1/download/Report.pdf" }"#) throws -> Attachment
+    data: String = #"{ "url": "https://planka.example.com/attachments/at1/download/Report.pdf" }"#) throws -> BoardlyKit.Attachment
 {
     let json = #"{ "id": "\#(id)", "cardId": "c1", "type": "\#(type)", "name": "\#(name)", "data": \#(data) }"#
-    return try JSONDecoder.planka.decode(Attachment.self, from: Data(json.utf8))
+    return try JSONDecoder.planka.decode(BoardlyKit.Attachment.self, from: Data(json.utf8))
 }
 
 @Suite("Attachment — typed data")

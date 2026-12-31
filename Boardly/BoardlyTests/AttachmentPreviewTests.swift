@@ -29,8 +29,8 @@ struct AttachmentPreviewTests {
         return BoardViewModel(client: PlankaClient(profile: profile, tokenStore: tokenStore, httpClient: http), boardId: "b1")
     }
 
-    private func attachment() throws -> Attachment {
-        try JSONDecoder().decode(Attachment.self, from: Data("""
+    private func attachment() throws -> BoardlyKit.Attachment {
+        try JSONDecoder().decode(BoardlyKit.Attachment.self, from: Data("""
         { "id": "at1", "cardId": "c1", "type": "file", "name": "Notes.txt",
           "data": { "url": "https://planka.example.com/attachments/at1/download/Notes.txt" } }
         """.utf8))
