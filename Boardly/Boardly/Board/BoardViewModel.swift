@@ -535,6 +535,14 @@ final class BoardViewModel {
 
     // MARK: - Attachments
 
+    func downloadAttachment(_ attachment: Attachment, to directory: URL) async throws -> URL {
+        try await client.downloadAttachment(attachment, to: directory)
+    }
+
+    func loadThumbnail(of attachment: Attachment) async -> Data? {
+        await client.attachmentThumbnail(attachment)
+    }
+
     func uploadAttachment(cardId: String, fileName: String, mimeType: String, data: Data) async {
         do {
             let attachment = try await client.uploadFileAttachment(

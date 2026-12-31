@@ -452,22 +452,85 @@ public struct PlankaClient: Sendable {
         return response.item
     }
 
+    /// Fetch a file attachment into `directory` and return the local copy, named so that
+    /// iOS can tell its format. A copy already there is reused: PLANKA never changes the
+    /// contents of an attachment.
+    public func downloadAttachment(_ attachment: Attachment, to directory: URL) async throws -> URL {
+        guard !attachment.isLink, let raw = attachment.rawURL, let url = attachmentURL(raw, id: attachment.id) else {
+            throw PlankaAPIError.invalidURL
+        }
+        let folder = directory.appendingPathComponent(attachment.id, isDirectory: true)
+        let destination = folder.appendingPathComponent(attachment.fileName)
+        if FileManager.default.fileExists(atPath: destination.path) { return destination }
+
+        var request = resourceRequest(for: url)
+        // The same address may have been cached for another account of this server.
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+
+        let metadata = ["attachment": attachment.id]
+        BoardlyLog.tag(.network).icon("📎").info("Downloading attachment", metadata: metadata)
+        let (file, response): (URL, URLResponse)
+        do {
+            (file, response) = try await httpClient.download(for: request)
+        } catch let error as PlankaAPIError {
+            throw error
+        } catch {
+            BoardlyLog.tag(.network).icon("❌").error("Attachment download failed", error: error, metadata: metadata)
+            throw PlankaAPIError.networkError(error)
+        }
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200 ... 299).contains(status) else {
+            BoardlyLog.tag(.network).icon("⚠️").warning("Attachment refused with status \(status)", metadata: metadata)
+            throw PlankaAPIError.from(statusCode: status)
+        }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: file, to: destination)
+        return destination
+    }
+
+    /// The small rendition of an image attachment, if the server made one.
+    public func attachmentThumbnail(_ attachment: Attachment) async -> Data? {
+        guard let raw = attachment.smallThumbnailRawURL, let url = attachmentURL(raw, id: attachment.id) else { return nil }
+        return await imageData(url: url)
+    }
+
+    /// PLANKA builds these URLs from its own `BASE_URL` setting, which may not be the
+    /// address this profile uses, and doesn't escape the file name in them. Keep the path
+    /// and put it on the profile's address. Escaping is safe even if it was already done:
+    /// the server finds the file by the attachment's id, not by that name.
+    private func attachmentURL(_ raw: String, id: String) -> URL? {
+        guard let range = raw.range(of: "/attachments/\(id)/") else { return resourceURL(raw) }
+        return raw[range.lowerBound...]
+            .addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
+            .flatMap(resourceURL)
+    }
+
     // MARK: - Images
 
-    /// Fetch image bytes (e.g. a card cover). The Bearer token is attached only
-    /// when the image is hosted on this profile's own instance, so we never leak
-    /// the token to a third-party host referenced by an attachment.
+    /// Fetch image bytes (e.g. a card cover).
     public func imageData(url: URL) async -> Data? {
-        var request = URLRequest(url: url)
-        // Attach the token only for the exact same origin AND over TLS — never
-        // send the Bearer to a different host/port/scheme or over plaintext http.
-        if isSameSecureOrigin(url), let token = try? tokenStore.loadToken() {
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        }
-        guard let (data, response) = try? await httpClient.data(for: request),
+        guard let (data, response) = try? await httpClient.data(for: resourceRequest(for: url)),
               let http = response as? HTTPURLResponse, (200 ... 299).contains(http.statusCode)
         else { return nil }
         return data
+    }
+
+    /// A request for a file outside `/api`: attachments, thumbnails, background images.
+    ///
+    /// PLANKA authenticates those with the `accessToken` cookie its web app sets, and
+    /// ignores the `Authorization` header there. The token is attached only for the exact
+    /// same origin AND over TLS, so it never leaks to a third-party host.
+    private func resourceRequest(for url: URL) -> URLRequest {
+        var request = URLRequest(url: url)
+        if isSameSecureOrigin(url), let token = try? tokenStore.loadToken() {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            // Ours alone: the shared cookie storage would mix up accounts of one server.
+            request.httpShouldHandleCookies = false
+            request.setValue("accessToken=\(token)", forHTTPHeaderField: "Cookie")
+        }
+        return request
     }
 
     private func isSameSecureOrigin(_ url: URL) -> Bool {
@@ -1040,15 +1103,7 @@ public struct PlankaClient: Sendable {
             if let mapped = plankaCode.flatMap(PlankaAPIError.from(plankaCode:)) {
                 throw mapped
             }
-            switch http.statusCode {
-            case 401:
-                throw PlankaAPIError.unauthorized
-            case 403: throw PlankaAPIError.forbidden
-            case 404: throw PlankaAPIError.notFound
-            case 409: throw PlankaAPIError.conflict
-            case 422: throw PlankaAPIError.invalidParams
-            default: throw PlankaAPIError.serverError(http.statusCode)
-            }
+            throw PlankaAPIError.from(statusCode: http.statusCode)
         }
 
         BoardlyLog.tag(.network).icon("✅").info("← \(http.statusCode) \(method) \(path)")

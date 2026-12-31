@@ -5440,6 +5440,38 @@
           }
         }
       }
+    },
+    "Couldn’t open the attachment": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t open the attachment"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d’ouvrir la pièce jointe"
+          }
+        }
+      }
+    },
+    "This link can’t be opened.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This link can’t be opened."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce lien ne peut pas être ouvert."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
