@@ -126,6 +126,41 @@ struct BoardViewModelTests {
         #expect(lines.count == 2) // header + the single card c1
     }
 
+    @Test("createList adds the list after the last one, once even if the socket announced it")
+    func createList() async {
+        let stub = StubHTTPClient()
+        stub.routes["GET /api/boards/b1"] = (200, boardJSON)
+        stub.routes["POST /api/boards/b1/lists"] = (200, """
+        { "item": { "id": "l3", "boardId": "b1", "type": "active", "name": "Done", "position": 65538 } }
+        """)
+        let vm = makeViewModel(stub)
+        await vm.load()
+
+        let list = await vm.createList(name: " Done ")
+        if let list { vm.payload = vm.payload?.applying(.listCreated(list)) }
+
+        #expect(vm.error == nil)
+        #expect(vm.payload?.sortedLists().map(\.id) == ["l1", "l2", "l3"])
+        let body = bodyJSON(stub.lastRequest("POST /api/boards/b1/lists"))
+        #expect(body["name"] as? String == "Done")
+        #expect(body["position"] as? Double == 65538)
+    }
+
+    @Test("createList ignores a blank name and reports a refusal")
+    func createListFailures() async {
+        let stub = StubHTTPClient()
+        stub.routes["GET /api/boards/b1"] = (200, boardJSON)
+        stub.routes["POST /api/boards/b1/lists"] = (403, #"{ "code": "E_FORBIDDEN", "message": "No" }"#)
+        let vm = makeViewModel(stub)
+        await vm.load()
+
+        #expect(await vm.createList(name: "  ") == nil)
+        #expect(stub.lastRequest("POST /api/boards/b1/lists") == nil)
+        #expect(await vm.createList(name: "Done") == nil)
+        #expect(vm.error != nil)
+        #expect(vm.payload?.sortedLists().count == 2)
+    }
+
     @Test("createCard appends the returned card to the payload")
     func createCardAppends() async throws {
         let stub = StubHTTPClient()

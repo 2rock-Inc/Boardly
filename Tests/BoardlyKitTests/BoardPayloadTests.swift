@@ -99,6 +99,15 @@ struct BoardPayloadTests {
         #expect(position == 65536 + 65536)
     }
 
+    @Test("nextListPosition returns last visible list position + 65536")
+    func nextListPosition() throws {
+        var payload = try makePayload()
+        let last = try #require(payload.sortedLists().last?.position)
+        #expect(payload.nextListPosition() == last + 65536)
+        payload.lists = []
+        #expect(payload.nextListPosition() == 65536)
+    }
+
     @Test("sortedLists orders by position ascending")
     func sortedLists() throws {
         let payload = try makePayload()
