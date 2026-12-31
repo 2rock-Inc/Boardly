@@ -18,6 +18,23 @@
         }
       }
     },
+    "NSPhotoLibraryAddUsageDescription" : {
+      "comment" : "Permission prompt shown when saving an attachment to the photo library from its preview.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boardly saves the attachments you choose to your photo library."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boardly enregistre dans votre photothèque les pièces jointes que vous choisissez."
+          }
+        }
+      }
+    },
     "NSPhotoLibraryUsageDescription" : {
       "comment" : "Permission prompt shown when attaching a photo to a card or setting a project background.",
       "localizations" : {

@@ -19,6 +19,7 @@ struct CardDetailView: View {
     @State private var showMembersSheet = false
     @State private var showDueDateSheet = false
     @State private var showAttachmentsSheet = false
+    @State private var attachmentPreview = AttachmentPreviewModel()
     @State private var showCustomFieldsSheet = false
     @State private var comments: [Comment] = []
     @State private var commentsLoaded = false
@@ -105,6 +106,7 @@ struct CardDetailView: View {
         .sheet(isPresented: $showCustomFieldsSheet) {
             CardCustomFieldsSheet(cardId: cardId, boardVM: boardVM)
         }
+        .attachmentPreview(attachmentPreview)
         .alert("Delete card?", isPresented: $showDeleteConfirm) {
             Button("Delete", role: .destructive) { deleteCard() }
             Button("Cancel", role: .cancel) {}
@@ -476,19 +478,8 @@ struct CardDetailView: View {
             sectionHeader("Attachments", systemImage: "paperclip")
             VStack(spacing: 0) {
                 ForEach(Array(attachments.enumerated()), id: \.element.id) { index, attachment in
-                    HStack(spacing: 12) {
-                        Image(systemName: attachment.type == "link" ? "link" : "paperclip")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(Color.accentColor)
-                            .frame(width: 32, height: 32)
-                            .background(Color.boardlySurfaceSecondary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        Text(attachment.name)
-                            .font(.boardlyCallout)
-                            .foregroundStyle(Color.boardlyInk)
-                            .lineLimit(1)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.vertical, 6)
+                    AttachmentRow(attachment: attachment, boardVM: boardVM, preview: attachmentPreview)
+                        .padding(.vertical, 6)
                     if index < attachments.count - 1 { Divider() }
                 }
             }
