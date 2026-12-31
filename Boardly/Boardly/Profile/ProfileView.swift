@@ -7,6 +7,7 @@ struct ProfileView: View {
     @Environment(ProfileStore.self) private var profileStore
     @Environment(AppLock.self) private var appLock
     @AppStorage(AppTheme.storageKey) private var appearanceRaw = AppTheme.system.rawValue
+    @AppStorage(TimerVisibility.storageKey) private var showsTimer = TimerVisibility.defaultValue
     @State private var viewModel: ProfileViewModel?
 
     var body: some View {
@@ -99,6 +100,21 @@ struct ProfileView: View {
                         value: String(localized: viewModel.editorMode.localizedName),
                         showsChevron: true)
                 }
+
+                BoardlyRowDivider()
+
+                // Timer on board views — app-local.
+                Toggle(isOn: $showsTimer) {
+                    HStack(spacing: 12) {
+                        BoardlyIconTile(systemName: "stopwatch")
+                        Text("Timer on Boards")
+                            .font(.sans(14.5, .medium))
+                            .foregroundStyle(Color.boardlyInk)
+                    }
+                }
+                .tint(.accentColor)
+                .padding(.horizontal, 15)
+                .padding(.vertical, 10)
             }
             .boardlyCard(padding: 0)
         }

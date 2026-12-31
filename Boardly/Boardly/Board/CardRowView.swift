@@ -8,6 +8,7 @@ struct CardRowView: View {
     var labels: [BoardlyKit.Label] = []
     var members: [User] = []
     var attachmentCount = 0
+    var showsTimer = TimerVisibility.defaultValue
     /// Cover image URL, resolved from the card's cover attachment (nil = no cover).
     var coverURL: URL?
     /// Image byte loader (goes through the board's cache); nil in previews.
@@ -15,7 +16,7 @@ struct CardRowView: View {
 
     private var completedTasks: Int { tasks.filter(\.isCompleted).count }
     private var commentsTotal: Int { card.commentsTotal ?? 0 }
-    private var stopwatch: Stopwatch? { card.stopwatchValue }
+    private var stopwatch: Stopwatch? { card.boardStopwatch(showsTimer: showsTimer) }
     private var hasMeta: Bool {
         !tasks.isEmpty || card.dueDate != nil || commentsTotal > 0 || attachmentCount > 0
             || stopwatch != nil || !members.isEmpty

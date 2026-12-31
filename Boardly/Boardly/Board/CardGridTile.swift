@@ -9,6 +9,7 @@ struct CardGridTile: View {
     let tasks: [PlankaTask]
     let labels: [BoardlyKit.Label]
     let members: [User]
+    var showsTimer = TimerVisibility.defaultValue
     var coverURL: URL?
     var loadImage: ((URL) async -> Data?)?
 
@@ -50,10 +51,12 @@ struct CardGridTile: View {
         .contentShape(Rectangle())
     }
 
+    private var stopwatch: Stopwatch? { card.boardStopwatch(showsTimer: showsTimer) }
+
     /// The most useful figure the card has: timer, due date, tasks, else its list.
     @ViewBuilder
     private var figure: some View {
-        if let stopwatch = card.stopwatchValue {
+        if let stopwatch {
             StopwatchPill(stopwatch: stopwatch, showsIcon: false)
         }
         if let due = card.dueDate {
@@ -63,7 +66,7 @@ struct CardGridTile: View {
             Text(verbatim: "\(tasks.filter(\.isCompleted).count)/\(tasks.count)")
                 .foregroundStyle(Color.boardlyTextSecondary)
         }
-        if card.stopwatchValue == nil, card.dueDate == nil, tasks.isEmpty {
+        if stopwatch == nil, card.dueDate == nil, tasks.isEmpty {
             Text(verbatim: listName)
                 .foregroundStyle(Color.boardlyTextSecondary)
                 .lineLimit(1)

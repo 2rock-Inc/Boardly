@@ -12,6 +12,7 @@ struct ListColumnView: View {
     var canAddCards = true
     var loadImage: ((URL) async -> Data?)?
 
+    @AppStorage(TimerVisibility.storageKey) private var showsTimer = TimerVisibility.defaultValue
     @State private var newCardName = ""
     @State private var isAddingCard = false
     @FocusState private var addFieldFocused: Bool
@@ -33,6 +34,7 @@ struct ListColumnView: View {
                                     labels: payload.labels(for: card),
                                     members: payload.members(for: card),
                                     attachmentCount: payload.attachments(for: card).count,
+                                    showsTimer: showsTimer,
                                     coverURL: payload.coverURL(for: card),
                                     loadImage: loadImage)
                             }

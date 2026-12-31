@@ -104,6 +104,7 @@ private struct BoardScreen: View {
     /// When set (e.g. arriving from search), the board opens this card once loaded.
     let focusCardId: String?
 
+    @AppStorage(TimerVisibility.storageKey) private var showsTimer = TimerVisibility.defaultValue
     @State private var selectedCardId: SelectedCard?
     @State private var didFocusCard = false
     @State private var mode: BoardViewMode = .kanban
@@ -393,6 +394,7 @@ private struct BoardScreen: View {
                                 tasks: payload.taskLists(for: card).flatMap { payload.tasks(for: $0) },
                                 labels: payload.labels(for: card),
                                 members: payload.members(for: card),
+                                showsTimer: showsTimer,
                                 coverURL: payload.coverURL(for: card),
                                 loadImage: { await viewModel.loadImage(url: $0) })
                         }
