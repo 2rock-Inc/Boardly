@@ -358,9 +358,7 @@ struct ProjectDetailView: View {
     private func body(for project: Project?) -> some View {
         VStack(alignment: .leading, spacing: 18) {
             if let description = project?.description, !description.isEmpty {
-                Text(description)
-                    .font(.sans(14.5))
-                    .lineSpacing(4)
+                MarkdownText(description, size: 14.5)
                     .foregroundStyle(Color.boardlyTextSecondary)
             }
 

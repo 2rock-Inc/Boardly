@@ -413,7 +413,7 @@ struct CardDetailView: View {
 
     // MARK: - Description
 
-    /// Reads as plain text at its full height; tapping it (editors only) swaps in the
+    /// Reads as rendered Markdown at its full height; tapping it (editors only) swaps in the
     /// field. A viewer without a description sees no section at all — a placeholder
     /// would invite them to do something the server will refuse.
     @ViewBuilder
@@ -441,29 +441,32 @@ struct CardDetailView: View {
             }
             .boardlyCard()
         } else if canEdit || !description.isEmpty {
-            Button {
-                editedDescription = description
-                isEditingDescription = true
-            } label: {
-                VStack(alignment: .leading, spacing: 9) {
-                    sectionHeader("Description", systemImage: "text.alignleft")
-                    Group {
-                        if description.isEmpty {
-                            Text("Add a description…").foregroundStyle(Color.boardlyTextTertiary)
-                        } else {
-                            Text(verbatim: description).foregroundStyle(Color.boardlyInk)
-                        }
-                    }
-                    .font(.sans(14))
-                    .lineSpacing(5)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 9) {
+                sectionHeader("Description", systemImage: "text.alignleft")
+                if description.isEmpty {
+                    Text("Add a description…")
+                        .font(.sans(14))
+                        .foregroundStyle(Color.boardlyTextTertiary)
+                } else {
+                    MarkdownText(description)
+                        .foregroundStyle(Color.boardlyInk)
                 }
-                .boardlyCard()
             }
-            .buttonStyle(.plain)
-            .allowsHitTesting(canEdit)
+            .boardlyCard()
+            .contentShape(Rectangle())
+            // A tap gesture rather than a Button, which would swallow taps on links.
+            .onTapGesture { if canEdit { startEditingDescription(description) } }
+            .accessibilityActions {
+                if canEdit {
+                    Button("Edit description") { startEditingDescription(description) }
+                }
+            }
         }
+    }
+
+    private func startEditingDescription(_ description: String) {
+        editedDescription = description
+        isEditingDescription = true
     }
 
     // MARK: - Tasks
@@ -870,11 +873,8 @@ private struct CommentBubble: View {
                     Spacer(minLength: 0)
                 }
                 .lineLimit(1)
-                Text(verbatim: comment.text)
-                    .font(.sans(13.5))
-                    .lineSpacing(4)
+                MarkdownText(comment.text, size: 13.5)
                     .foregroundStyle(Color.boardlyInk)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 13)
             .padding(.vertical, 11)
