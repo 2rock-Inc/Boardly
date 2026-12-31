@@ -109,6 +109,9 @@ private struct BoardScreen: View {
     @State private var didFocusCard = false
     @State private var mode: BoardViewMode = .kanban
     @State private var showAddCard = false
+    @State private var showAddList = false
+    @State private var newListName = ""
+    @State private var createdListId: String?
     @State private var showCustomFieldsSheet = false
     @State private var showFilters = false
     @State private var filter = BoardFilter()
@@ -146,7 +149,7 @@ private struct BoardScreen: View {
                 boardContent
             }
 
-            // A viewer can't create cards — PLANKA refuses the POST outright.
+            // A viewer can't create lists or cards — PLANKA refuses the POST outright.
             if viewModel.payload != nil, viewModel.permissions.canEdit {
                 fab
             }
@@ -190,6 +193,11 @@ private struct BoardScreen: View {
                     Task { await viewModel.createCard(in: list, name: title) }
                 }
             }
+        }
+        .alert("New List", isPresented: $showAddList) {
+            TextField("List name", text: $newListName)
+            Button("Create") { createList() }
+            Button("Cancel", role: .cancel) { newListName = "" }
         }
         .alert("Rename board", isPresented: $showRename) {
             TextField("Board name", text: $renameText)
@@ -332,7 +340,7 @@ private struct BoardScreen: View {
                 ContentUnavailableView(
                     "No lists",
                     systemImage: "rectangle.split.3x1",
-                    description: Text("Add lists to this board from the web app."))
+                    description: viewModel.permissions.canEdit ? Text("Tap + to create the first list.") : nil)
             } else {
                 switch mode {
                 case .kanban: kanbanMode(payload)
@@ -355,29 +363,37 @@ private struct BoardScreen: View {
     // MARK: Kanban
 
     private func kanbanMode(_ payload: BoardPayload) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .top, spacing: 14) {
-                ForEach(payload.sortedLists()) { list in
-                    ListColumnView(
-                        list: list,
-                        cards: visibleCards(in: list, payload: payload),
-                        payload: payload,
-                        onCardTap: { selectedCardId = SelectedCard(id: $0.id) },
-                        onCreateCard: { name in
-                            Task { await viewModel.createCard(in: list, name: name) }
-                        },
-                        canAddCards: viewModel.permissions.canEdit,
-                        loadImage: { await viewModel.loadImage(url: $0) })
-                        .frame(width: 280)
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 14) {
+                    ForEach(payload.sortedLists()) { list in
+                        ListColumnView(
+                            list: list,
+                            cards: visibleCards(in: list, payload: payload),
+                            payload: payload,
+                            onCardTap: { selectedCardId = SelectedCard(id: $0.id) },
+                            onCreateCard: { name in
+                                Task { await viewModel.createCard(in: list, name: name) }
+                            },
+                            canAddCards: viewModel.permissions.canEdit,
+                            loadImage: { await viewModel.loadImage(url: $0) })
+                            .frame(width: 280)
+                    }
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                // Stretch the columns to the full viewport height so each column's card
+                // list scrolls to the bottom edge (under the tab bar), like list / grid.
+                .frame(maxHeight: .infinity, alignment: .top)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 16)
-            // Stretch the columns to the full viewport height so each column's card
-            // list scrolls to the bottom edge (under the tab bar), like list / grid.
-            .frame(maxHeight: .infinity, alignment: .top)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // A new list lands past the right edge: bring it into view.
+            .onChange(of: createdListId) { _, id in
+                guard let id else { return }
+                withAnimation { proxy.scrollTo(id, anchor: .trailing) }
+                createdListId = nil
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: Grille
@@ -408,9 +424,25 @@ private struct BoardScreen: View {
 
     // MARK: - FAB
 
+    /// The kanban columns each have their own "Add a card" row, so there the button
+    /// adds a list. List and Grid have no such row: it adds a card, unless the board
+    /// has no list to put it in.
+    private var fabAddsList: Bool {
+        mode == .kanban || viewModel.payload?.sortedLists().isEmpty == true
+    }
+
+    private func createList() {
+        Task {
+            // On failure the typed name stays, ready for another try.
+            guard let list = await viewModel.createList(name: newListName) else { return }
+            newListName = ""
+            createdListId = list.id
+        }
+    }
+
     private var fab: some View {
         Button {
-            showAddCard = true
+            if fabAddsList { showAddList = true } else { showAddCard = true }
         } label: {
             Image(systemName: "plus")
                 .font(.system(size: 24, weight: .semibold))
@@ -419,7 +451,7 @@ private struct BoardScreen: View {
                 .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .shadow(color: Color.accentColor.opacity(0.4), radius: 12, y: 8)
         }
-        .accessibilityLabel("Add card")
+        .accessibilityLabel(fabAddsList ? Text("Add list") : Text("Add card"))
         .padding(.trailing, 20)
         .padding(.bottom, 20)
     }

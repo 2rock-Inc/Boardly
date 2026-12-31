@@ -1,7 +1,7 @@
 import BoardlyKit
 import Foundation
 
-/// Creates boards that can be used right away: the app has no screen to add lists.
+/// Creates boards that can be used right away, with a first set of lists.
 enum BoardStarter {
     struct Result {
         let board: Board

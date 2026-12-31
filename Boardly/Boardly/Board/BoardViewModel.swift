@@ -85,6 +85,23 @@ final class BoardViewModel {
         }
     }
 
+    // MARK: - Lists
+
+    /// Add a list after the last one. Returns it, or nil when the server refused.
+    func createList(name: String) async -> PlankaList? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let payload, !name.isEmpty else { return nil }
+        do {
+            let list = try await client.createList(boardId: boardId, name: name, position: payload.nextListPosition())
+            // Upsert into the live payload: the socket may have announced the list first.
+            self.payload = self.payload?.applying(.listCreated(list))
+            return list
+        } catch {
+            self.error = localizedErrorMessage(error)
+            return nil
+        }
+    }
+
     // MARK: - Card CRUD
 
     func createCard(in list: PlankaList, name: String) async {

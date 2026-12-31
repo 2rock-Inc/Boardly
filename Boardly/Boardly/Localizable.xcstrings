@@ -570,18 +570,34 @@
         }
       }
     },
-    "Add lists to this board from the web app.": {
+    "Add list": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add lists to this board from the web app."
+            "value": "Add list"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ajoutez des listes à ce tableau depuis l’application web."
+            "value": "Ajouter une liste"
+          }
+        }
+      }
+    },
+    "Tap + to create the first list.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap + to create the first list."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touchez + pour créer la première liste."
           }
         }
       }
@@ -2536,6 +2552,22 @@
         }
       }
     },
+    "List name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "List name"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nom de la liste"
+          }
+        }
+      }
+    },
     "Log In": {
       "localizations": {
         "en": {
@@ -3014,6 +3046,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nouvelle étiquette"
+          }
+        }
+      }
+    },
+    "New List": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New List"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouvelle liste"
           }
         }
       }

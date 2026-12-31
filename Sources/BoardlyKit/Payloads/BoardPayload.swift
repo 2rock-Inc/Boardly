@@ -78,6 +78,11 @@ public struct BoardPayload: Sendable {
         return (existing.last?.position ?? 0) + 65536
     }
 
+    /// Position that puts a new list after the board's last visible one.
+    public func nextListPosition() -> Double {
+        (sortedLists().last?.position ?? 0) + 65536
+    }
+
     // MARK: - Rich card content (Phase 4)
 
     /// Labels assigned to a card, in board order.
