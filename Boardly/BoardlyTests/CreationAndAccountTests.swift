@@ -143,3 +143,43 @@ struct AccountViewModelTests {
         #expect(vm.hasLockedFields)
     }
 }
+
+@MainActor
+@Suite("Project background image")
+struct ProjectBackgroundImageTests {
+    private func makeViewModel() throws -> ProjectDetailViewModel {
+        let vm = ProjectDetailViewModel()
+        vm.project = try JSONDecoder().decode(Project.self, from: Data(#"{"id":"p1","name":"P"}"#.utf8))
+        return vm
+    }
+
+    private let upload = "POST /api/projects/p1/background-images"
+    private let uploaded = #"{"item":{"id":"i1","projectId":"p1","size":"3","url":"https://x/i.jpg","thumbnailUrls":{}}}"#
+
+    @Test("an uploaded image becomes the project's background")
+    func success() async throws {
+        let http = RoutedHTTPClient()
+        http.routes[upload] = (200, uploaded)
+        http.routes["PATCH /api/projects/p1"] = (
+            200, #"{"item":{"id":"p1","name":"P","backgroundType":"image","backgroundImageId":"i1"}}"#)
+        let vm = try makeViewModel()
+
+        #expect(await vm.uploadImage(data: Data([1]), fileName: "b.jpg", mimeType: "image/jpeg", using: makeClient(http)))
+
+        #expect(http.calls == [upload, "PATCH /api/projects/p1"])
+        #expect(vm.currentBackgroundImage?.id == "i1")
+        #expect(vm.error == nil)
+    }
+
+    @Test("a refusal says why")
+    func refused() async throws {
+        let http = RoutedHTTPClient()
+        http.routes[upload] = (403, #"{"code":"E_FORBIDDEN","message":"Not enough rights"}"#)
+        let vm = try makeViewModel()
+
+        #expect(await !vm.uploadImage(data: Data([1]), fileName: "b.jpg", mimeType: "image/jpeg", using: makeClient(http)))
+
+        #expect(vm.error == localizedErrorMessage(PlankaAPIError.forbidden))
+        #expect(vm.project?.backgroundImageId == nil)
+    }
+}

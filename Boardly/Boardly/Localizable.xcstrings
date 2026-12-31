@@ -2097,22 +2097,6 @@
         }
       }
     },
-    "Failed to upload the background image.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Failed to upload the background image."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Échec de l’envoi de l’image d’arrière-plan."
-          }
-        }
-      }
-    },
     "Favorites": {
       "localizations": {
         "en": {
