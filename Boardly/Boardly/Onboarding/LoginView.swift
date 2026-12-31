@@ -148,6 +148,13 @@ struct LoginView: View {
                         .foregroundStyle(Color.boardlyInk)
                         .padding(.bottom, 24)
 
+                    if profileStore.expiredProfileID == profile.id {
+                        Text("Your session has expired. Please log in again.")
+                            .font(.boardlyCallout)
+                            .foregroundStyle(Color.boardlyTextSecondary)
+                            .padding(.bottom, 18)
+                    }
+
                     // Server (read-only)
                     BoardlyFieldLabel("Server").padding(.bottom, 6)
                     HStack(spacing: 10) {

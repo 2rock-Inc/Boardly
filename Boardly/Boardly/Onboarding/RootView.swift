@@ -3,6 +3,7 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(ProfileStore.self) private var profileStore
+    @Environment(\.scenePhase) private var scenePhase
     @State private var path: [OnboardingRoute] = []
 
     var body: some View {
@@ -37,9 +38,14 @@ struct RootView: View {
             }
         }
         .onChange(of: profileStore.activeProfileID) { _, newValue in
-            // Returning from a session (logout / switch server) — reset to the
-            // server picker rather than landing back on a stale login screen.
-            if newValue == nil { path = [] }
+            guard newValue == nil else { return }
+            // Returning from a session. When the server ended it, go straight to that
+            // profile's login; after a logout / switch server, reset to the picker rather
+            // than landing back on a stale login screen.
+            path = profileStore.expiredProfileID.map { [.login(profileID: $0)] } ?? []
+        }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase == .active { profileStore.reloadIfEmpty() }
         }
     }
 }

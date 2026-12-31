@@ -7,11 +7,7 @@ public enum PlankaJWT {
     /// Extract the user id from the token's payload, trying the claim names
     /// PLANKA / Sails may use. Returns nil if the token isn't a decodable JWT.
     public static func userId(from token: String) -> String? {
-        let segments = token.split(separator: ".")
-        guard segments.count >= 2,
-              let data = base64URLDecode(String(segments[1])),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        else { return nil }
+        guard let json = payload(of: token) else { return nil }
 
         for key in ["subject", "sub", "userId", "id"] {
             if let value = json[key] {
@@ -20,6 +16,18 @@ public enum PlankaJWT {
             }
         }
         return nil
+    }
+
+    /// When the token expires (`exp`), for diagnostics only.
+    public static func expirationDate(from token: String) -> Date? {
+        guard let seconds = payload(of: token)?["exp"] as? Double else { return nil }
+        return Date(timeIntervalSince1970: seconds)
+    }
+
+    private static func payload(of token: String) -> [String: Any]? {
+        let segments = token.split(separator: ".")
+        guard segments.count >= 2, let data = base64URLDecode(String(segments[1])) else { return nil }
+        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     }
 
     private static func base64URLDecode(_ string: String) -> Data? {
