@@ -2,7 +2,8 @@ import BoardlyKit
 import SwiftUI
 
 /// The Activity tab: the current user's unread notifications, grouped by recency.
-/// Functional for Phase 5; Phase 6 restyles it to the polished design (screen 11).
+/// Design screen 11. PLANKA only returns unread notifications, so every row carries the
+/// design's unread look (tinted background and dot).
 struct ActivityView: View {
     let viewModel: NotificationsViewModel
 
@@ -19,23 +20,24 @@ struct ActivityView: View {
         BoardlyScreen(title: "Activity") {
             if !viewModel.notifications.isEmpty {
                 Button("Mark all as read") { Task { await viewModel.markAllRead() } }
-                    .font(.boardlyCallout)
+                    .font(.sans(13.5, .bold, relativeTo: .subheadline))
                     .foregroundStyle(Color.accentColor)
             }
         } content: {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 18) {
                     if let error = viewModel.error, viewModel.notifications.isEmpty {
                         errorState(error)
                     } else if viewModel.notifications.isEmpty {
                         emptyState
                     } else {
                         ForEach(sections, id: \.id) { section in
-                            VStack(alignment: .leading, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 10) {
                                 BoardlyFieldLabel(section.title)
+                                    .padding(.horizontal, 4)
                                 VStack(spacing: 0) {
                                     ForEach(Array(section.items.enumerated()), id: \.element.id) { index, notification in
-                                        if index > 0 { Divider().padding(.leading, 52) }
+                                        if index > 0 { BoardlyRowDivider() }
                                         row(notification)
                                     }
                                 }
@@ -44,7 +46,7 @@ struct ActivityView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 18)
                 .padding(.bottom, 20)
             }
         }
@@ -56,36 +58,41 @@ struct ActivityView: View {
         Button {
             Task { await viewModel.markRead(notification) }
         } label: {
-            HStack(alignment: .top, spacing: 12) {
-                AvatarView(name: viewModel.creatorName(notification), size: 36, bordered: false)
+            HStack(alignment: .top, spacing: 11) {
+                AvatarView(name: viewModel.creatorName(notification), size: 34, bordered: false)
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(viewModel.line(for: notification))
+                        .lineSpacing(2)
                         .foregroundStyle(Color.boardlyInk)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
 
-                    HStack(spacing: 6) {
+                    HStack(spacing: 4) {
                         if let excerpt = viewModel.excerpt(notification), !excerpt.isEmpty {
                             Text("« \(excerpt) »")
-                                .foregroundStyle(Color.boardlyTextSecondary)
                                 .lineLimit(1)
-                            Text("·").foregroundStyle(Color.boardlyTextTertiary)
+                            Text(verbatim: "·")
                         }
-                        Text(viewModel.relativeTime(notification))
-                            .foregroundStyle(Color.boardlyTextTertiary)
+                        Text(verbatim: viewModel.relativeTime(notification))
+                            .fixedSize()
                     }
-                    .font(.boardlyCallout)
+                    .font(.sans(11.5, relativeTo: .caption))
+                    .foregroundStyle(Color.boardlyMuted)
                 }
 
                 Spacer(minLength: 8)
 
                 Circle()
                     .fill(Color.accentColor)
-                    .frame(width: 8, height: 8)
-                    .padding(.top, 6)
+                    .frame(width: 9, height: 9)
+                    .padding(.top, 4)
+                    .accessibilityHidden(true)
             }
-            .padding(14)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 13)
+            .background(Color.boardlyUnread)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

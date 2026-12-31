@@ -52,22 +52,26 @@ struct CardRowView: View {
         .boardlySurfaceCard()
     }
 
+    /// Figures keep their full width and wrap onto a second line when a card carries
+    /// them all; an `HStack` would truncate the timer and the due date instead.
     private var metaRow: some View {
-        HStack(spacing: 11) {
-            if let stopwatch { StopwatchPill(stopwatch: stopwatch) }
-            if let due = card.dueDate {
-                let isCompleted = card.isDueCompleted == true
-                HStack(spacing: 4) {
-                    Image(systemName: "calendar")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(DueStatus(due: due, isCompleted: isCompleted).color)
-                    DueDateText(due: due, isCompleted: isCompleted)
-                        .font(.sans(11.5, .bold, relativeTo: .caption))
+        HStack(alignment: .bottom, spacing: 11) {
+            WrappingHStack(spacing: 11, lineSpacing: 8) {
+                if let stopwatch { StopwatchPill(stopwatch: stopwatch) }
+                if let due = card.dueDate {
+                    let isCompleted = card.isDueCompleted == true
+                    HStack(spacing: 4) {
+                        Image(systemName: "calendar")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(DueStatus(due: due, isCompleted: isCompleted).color)
+                        DueDateText(due: due, isCompleted: isCompleted)
+                            .font(.sans(11.5, .bold, relativeTo: .caption))
+                    }
                 }
+                if !tasks.isEmpty { metaItem("checkmark.square", "\(completedTasks)/\(tasks.count)") }
+                if attachmentCount > 0 { metaItem("paperclip", "\(attachmentCount)") }
+                if commentsTotal > 0 { metaItem("bubble.left", "\(commentsTotal)") }
             }
-            if !tasks.isEmpty { metaItem("checkmark.square", "\(completedTasks)/\(tasks.count)") }
-            if attachmentCount > 0 { metaItem("paperclip", "\(attachmentCount)") }
-            if commentsTotal > 0 { metaItem("bubble.left", "\(commentsTotal)") }
             Spacer(minLength: 0)
             if !members.isEmpty { MemberStack(members: members) }
         }
@@ -91,17 +95,16 @@ struct CardCoverThumbnail: View {
     @State private var image: UIImage?
 
     var body: some View {
-        Group {
-            if let image {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else {
-                Color.boardlyNeutralFill
+        // An overlay, so a landscape image can't widen the card.
+        Color.boardlyNeutralFill
+            .frame(height: height)
+            .overlay {
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill()
+                }
             }
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: height)
-        .clipped()
-        .task(id: url) { image = await load(url).flatMap(UIImage.init(data:)) }
+            .clipped()
+            .task(id: url) { image = await load(url).flatMap(UIImage.init(data:)) }
     }
 }
 

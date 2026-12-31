@@ -4,8 +4,9 @@ import SwiftUI
 
 struct BoardStat: Identifiable {
     let board: Board
-    var listCount: Int?
-    var cardCount: Int?
+    var counts: BoardCounts?
+    /// One entry per list, in board order: whether it holds at least one card.
+    var filledLists: [Bool] = []
     var id: String { board.id }
 }
 
@@ -230,19 +231,21 @@ final class ProjectDetailViewModel {
 
     /// One board fetch per board (bounded drill-in) to surface real card/list counts.
     private func loadCounts(client: PlankaClient) async {
-        await withTaskGroup(of: (String, Int, Int)?.self) { group in
+        await withTaskGroup(of: (String, Int, [Bool])?.self) { group in
             for stat in stats {
                 let id = stat.board.id
                 group.addTask {
                     guard let payload = try? await client.getBoard(id: id) else { return nil }
-                    return (id, payload.sortedLists().count, payload.cards.count)
+                    let lists = payload.sortedLists()
+                    let occupied = Set(payload.cards.map(\.listId))
+                    return (id, payload.cards.count, lists.map { occupied.contains($0.id) })
                 }
             }
             for await result in group {
-                guard let (id, lists, cards) = result,
+                guard let (id, cards, filled) = result,
                       let idx = stats.firstIndex(where: { $0.board.id == id }) else { continue }
-                stats[idx].listCount = lists
-                stats[idx].cardCount = cards
+                stats[idx].counts = BoardCounts(cards: cards, lists: filled.count)
+                stats[idx].filledLists = filled
             }
         }
     }
@@ -257,7 +260,8 @@ struct ProjectDetailView: View {
     @State private var viewModel = ProjectDetailViewModel()
     @State private var showEdit = false
 
-    private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+    private let columns = Array(
+        repeating: GridItem(.flexible(), spacing: 13, alignment: .top), count: 2)
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -283,12 +287,15 @@ struct ProjectDetailView: View {
     private var hero: some View {
         ZStack(alignment: .bottomLeading) {
             heroBackground
-            // Scrim so white text stays legible over light gradients/images.
-            LinearGradient(
-                colors: [.clear, .black.opacity(0.35)],
-                startPoint: .center,
-                endPoint: .bottom)
-            VStack(alignment: .leading, spacing: 6) {
+            // Scrim so white text stays legible over light gradients/images; the plain
+            // project color is dark enough on its own.
+            if let type = viewModel.project?.backgroundType, !type.isEmpty {
+                LinearGradient(
+                    colors: [.clear, .black.opacity(0.35)],
+                    startPoint: .center,
+                    endPoint: .bottom)
+            }
+            VStack(alignment: .leading, spacing: 7) {
                 HStack {
                     Button { dismiss() } label: {
                         Image(systemName: "chevron.left")
@@ -301,11 +308,12 @@ struct ProjectDetailView: View {
                 Spacer()
                 Text("PROJECT")
                     .font(.boardlyMonoLabel)
-                    .tracking(2)
+                    .tracking(1.3)
                     .foregroundStyle(.white.opacity(0.7))
                 HStack(spacing: 10) {
                     Text(viewModel.project?.name ?? projectName)
-                        .font(.sans(28, .heavy))
+                        .font(.sans(28, .heavy, relativeTo: .largeTitle))
+                        .tracking(-0.7)
                         .foregroundStyle(.white)
                         .lineLimit(2)
                     // Edit pencil — only for project managers (design 04).
@@ -321,7 +329,7 @@ struct ProjectDetailView: View {
                     }
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 22)
             .padding(.top, 56)
             .padding(.bottom, 22)
         }
@@ -350,24 +358,19 @@ struct ProjectDetailView: View {
     private func body(for project: Project?) -> some View {
         VStack(alignment: .leading, spacing: 18) {
             if let description = project?.description, !description.isEmpty {
-                Text(description)
-                    .font(.boardlyBody)
+                MarkdownText(description, size: 14.5)
                     .foregroundStyle(Color.boardlyTextSecondary)
             }
 
             HStack {
-                Text("Boards · \(viewModel.stats.count)")
-                    .font(.boardlyMonoLabel)
-                    .tracking(1.5)
-                    .textCase(.uppercase)
-                    .foregroundStyle(Color.boardlyTextSecondary)
+                BoardlyFieldLabel("Boards · \(viewModel.stats.count)")
                 Spacer()
                 Label("Board", systemImage: "plus")
-                    .font(.boardlyCallout)
+                    .font(.sans(13.5, .bold, relativeTo: .subheadline))
                     .foregroundStyle(Color.accentColor)
             }
 
-            LazyVGrid(columns: columns, spacing: 12) {
+            LazyVGrid(columns: columns, spacing: 13) {
                 ForEach(viewModel.stats) { stat in
                     Button {
                         path.append(.board(id: stat.board.id, name: stat.board.name, projectName: project?.name))
@@ -379,56 +382,53 @@ struct ProjectDetailView: View {
                 NewBoardCard()
             }
         }
-        .padding(20)
+        .padding(.horizontal, 22)
+        .padding(.vertical, 20)
     }
 }
 
 private struct BoardGridCard: View {
     let stat: BoardStat
 
-    private static let palette: [Color] = [.labelTeal, .labelBlue, .labelGreen, .labelPurple, .labelRose]
-    private var accent: Color { Self.palette[boardlyStableHash(stat.board.id) % Self.palette.count] }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Rectangle().fill(accent).frame(height: 5)
-            VStack(alignment: .leading, spacing: 14) {
-                Text(stat.board.name)
-                    .font(.sans(16, .bold))
+            Rectangle().fill(boardColor(stat.board.id)).frame(height: 6)
+            VStack(alignment: .leading, spacing: 12) {
+                Text(verbatim: stat.board.name)
+                    .font(.sans(15.5, .bold))
+                    .tracking(-0.16)
                     .foregroundStyle(Color.boardlyInk)
+                    .multilineTextAlignment(.leading)
                     .lineLimit(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
 
                 miniBar
 
-                Text(metaText)
-                    .font(.mono(11, .medium))
-                    .foregroundStyle(Color.boardlyTextSecondary)
+                Text(verbatim: stat.counts?.summary ?? "…")
+                    .font(.sans(12, .semibold, relativeTo: .caption))
+                    .foregroundStyle(Color.boardlyMuted)
+                    .lineLimit(1)
             }
-            .padding(18)
-            .frame(maxWidth: .infinity, minHeight: 132, alignment: .topLeading)
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Spacer(minLength: 0)
         }
-        .background(Color.boardlySurface)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.boardlySeparator, lineWidth: 0.5))
+        .frame(minHeight: 124, alignment: .top)
+        .boardlySurfaceCard(cornerRadius: 15)
     }
 
+    /// One segment per list, colored when the list holds cards.
     private var miniBar: some View {
-        HStack(spacing: 3) {
-            let filled = min(stat.listCount ?? 0, 5)
-            ForEach(0 ..< 5, id: \.self) { i in
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(i < filled ? Self.palette[i % Self.palette.count] : Color.boardlySurfaceSecondary)
-                    .frame(height: 5)
+        let start = boardlyStableHash(stat.board.id)
+        return HStack(spacing: 3) {
+            ForEach(Array(stat.filledLists.prefix(8).enumerated()), id: \.offset) { index, filled in
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .fill(filled ? boardPalette[(start % boardPalette.count + index) % boardPalette.count] : Color
+                        .boardlySeparator)
+                    .frame(height: 6)
             }
         }
-    }
-
-    private var metaText: String {
-        guard let cards = stat.cardCount, let lists = stat.listCount else { return "…" }
-        return "\(String(localized: "\(cards) cards")) · \(String(localized: "\(lists) lists"))"
+        .frame(height: 6)
+        .accessibilityHidden(true)
     }
 }
 
@@ -436,17 +436,16 @@ private struct NewBoardCard: View {
     var body: some View {
         VStack(spacing: 8) {
             Image(systemName: "plus")
-                .font(.system(size: 22, weight: .medium))
-                .foregroundStyle(Color.boardlyTextTertiary)
+                .font(.system(size: 20, weight: .medium))
             Text("New Board")
-                .font(.boardlyCallout)
-                .foregroundStyle(Color.boardlyTextSecondary)
+                .font(.sans(13, .semibold, relativeTo: .subheadline))
         }
-        .frame(maxWidth: .infinity, minHeight: 132)
+        .foregroundStyle(Color.boardlyTextTertiary)
+        .frame(maxWidth: .infinity, minHeight: 124)
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
-                .foregroundStyle(Color.boardlySeparator))
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                .foregroundStyle(Color.boardlyEmptyRing))
     }
 }
 

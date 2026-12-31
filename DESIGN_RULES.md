@@ -39,6 +39,9 @@
 | Remplissage neutre (chips / track) | `#ECEAE4` |
 | Case vide / anneau | `#D4D0C8` |
 | Chevron | `#c9c5bd` |
+| Ligne non lue (Activité) | `#FBF8F2` (light) / `#22272D` (dark) |
+| Surlignage de recherche | `#FBE7C2` (light) / `#5A4522` (dark) |
+| Icônes violettes / bleues (réglages) | `#7C6597` / `#3E6E94` (light), `#AE9AC8` / `#82AFD3` (dark) |
 | Grabber | `#cfcbc2` |
 | Destructif | `#B0413E` |
 | Overlay derrière sheet | `#1d1f24` @ 55% |

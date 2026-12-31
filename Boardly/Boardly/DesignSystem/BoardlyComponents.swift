@@ -107,11 +107,26 @@ func boardlyStableHash(_ string: String) -> Int {
     return abs(hash)
 }
 
+/// Stable accent for a board, shared by the project rows, the board grid and search.
+func boardColor(_ id: String) -> Color {
+    boardPalette[boardlyStableHash(id) % boardPalette.count]
+}
+
+let boardPalette: [Color] = [.labelTeal, .labelBlue, .labelGreen, .labelPurple, .labelRose]
+
+/// Full-width hairline between two rows of a card.
+struct BoardlyRowDivider: View {
+    var body: some View {
+        Rectangle().fill(Color.boardlySurfaceSecondary).frame(height: 1)
+    }
+}
+
 /// Circular initials avatar, colored deterministically from the name.
 struct AvatarView: View {
     let name: String
     var size: CGFloat = 28
     var bordered: Bool = true
+    var borderColor: Color = .boardlySurface
 
     private static let palette: [Color] = [.labelRose, .labelBlue, .labelGreen, .labelPurple, .labelTeal]
 
@@ -130,7 +145,7 @@ struct AvatarView: View {
             .foregroundStyle(.white)
             .frame(width: size, height: size)
             .background(color, in: Circle())
-            .overlay(bordered ? Circle().stroke(Color.boardlySurface, lineWidth: 1.5) : nil)
+            .overlay(bordered ? Circle().stroke(borderColor, lineWidth: 1.5) : nil)
     }
 }
 
@@ -215,9 +230,9 @@ struct BoardlyChip<Content: View>: View {
 /// Standard top-level tab screen: a pinned Manrope screen title (with an optional
 /// trailing accessory) sitting on the paper background, over scrolling content.
 ///
-/// This is the single plan every primary tab (Projects / Search / Activity /
-/// Profile) is built on, so their titles land at the exact same height — the title
-/// row owns the 20pt side inset and the 8pt top inset; `content` fills the rest and
+/// This is the single plan the titled tabs (Projects / Search / Activity) are built
+/// on, so their titles land at the exact same height — the title row owns the 22pt
+/// side inset and the 8pt top inset; `content` fills the rest and
 /// manages its own horizontal padding (so a `ScrollView` can still bleed full-width).
 struct BoardlyScreen<Trailing: View, Content: View>: View {
     let title: LocalizedStringKey
@@ -231,11 +246,12 @@ struct BoardlyScreen<Trailing: View, Content: View>: View {
                 HStack(alignment: .center, spacing: 12) {
                     Text(title)
                         .font(.boardlyScreenTitle)
+                        .tracking(-0.96)
                         .foregroundStyle(Color.boardlyInk)
                     Spacer(minLength: 8)
                     trailing
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 22)
 
                 content
             }
@@ -251,16 +267,16 @@ extension BoardlyScreen where Trailing == EmptyView {
     }
 }
 
-/// Tinted icon tile for settings rows — 30pt, radius 9, teal-fill background.
+/// Tinted icon tile for settings rows — 28pt, radius 8, teal-fill background.
 struct BoardlyIconTile: View {
     let systemName: String
     var tint: Color = .accentColor
     var fill: Color = .boardlyTealFill
     var body: some View {
         Image(systemName: systemName)
-            .font(.system(size: 16, weight: .medium))
+            .font(.system(size: 14, weight: .medium))
             .foregroundStyle(tint)
-            .frame(width: 30, height: 30)
-            .background(fill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .frame(width: 28, height: 28)
+            .background(fill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }

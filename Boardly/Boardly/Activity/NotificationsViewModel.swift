@@ -63,7 +63,7 @@ final class NotificationsViewModel {
     // MARK: - Presentation helpers
 
     func creatorName(_ notification: PlankaNotification) -> String {
-        payload?.creator(of: notification)?.name ?? "Someone"
+        payload?.creator(of: notification)?.name ?? String(localized: "Someone")
     }
 
     /// The card name carried in the notification's free-form `data` payload.
@@ -79,38 +79,47 @@ final class NotificationsViewModel {
         (notification.data.value as? [String: AnyCodable])?["text"]?.value as? String
     }
 
-    /// A rendered line — actor + action + subject — with the actor and the card
-    /// name emphasized (bold), matching the Activity design.
+    /// The list a moved card landed in, when the notification names it.
+    func destinationListName(_ notification: PlankaNotification) -> String? {
+        let data = notification.data.value as? [String: AnyCodable]
+        return (data?["toList"]?.value as? [String: AnyCodable])?["name"]?.value as? String
+    }
+
+    /// A rendered line — actor + action + subject — with the names emphasized (bold),
+    /// matching the Activity design. One localized format per phrase, so translators
+    /// own the word order; the names are then found back in the result.
     func line(for notification: PlankaNotification) -> AttributedString {
         let actor = creatorName(notification)
-        let card = cardName(notification) ?? "a card"
-        let phrasing: (prefix: String, suffix: String) = switch notification.type {
-        case "mentionInComment": (" mentioned you in ", "")
-        case "commentCard": (" commented on ", "")
-        case "addMemberToCard": (" assigned you to ", "")
-        case "moveCard": (" moved ", "")
-        default: (" updated ", "")
+        let card = cardName(notification) ?? String(localized: "a card")
+        let list = notification.type == "moveCard" ? destinationListName(notification) : nil
+
+        let phrase = switch notification.type {
+        case "mentionInComment": String(localized: "\(actor) mentioned you in \(card)")
+        case "commentCard": String(localized: "\(actor) commented on \(card)")
+        case "addMemberToCard": String(localized: "\(actor) assigned you to \(card)")
+        case "moveCard":
+            if let list {
+                String(localized: "\(actor) moved \(card) to \(list)")
+            } else {
+                String(localized: "\(actor) moved \(card)")
+            }
+        default: String(localized: "\(actor) updated \(card)")
         }
 
-        var result = AttributedString(actor)
-        result.font = .boardlyBody.bold()
-        var middle = AttributedString(phrasing.prefix)
-        middle.font = .boardlyBody
-        var subject = AttributedString(card)
-        subject.font = .boardlyBody.bold()
-        result.append(middle)
-        result.append(subject)
-        if !phrasing.suffix.isEmpty {
-            var tail = AttributedString(phrasing.suffix)
-            tail.font = .boardlyBody
-            result.append(tail)
+        var result = AttributedString(phrase)
+        result.font = .sans(13.5, relativeTo: .subheadline)
+        var searchStart = result.startIndex
+        for name in [actor, card, list].compactMap(\.self) {
+            guard let range = result[searchStart...].range(of: name) else { continue }
+            result[range].font = .sans(13.5, .bold, relativeTo: .subheadline)
+            searchStart = range.upperBound
         }
         return result
     }
 
     func relativeTime(_ notification: PlankaNotification) -> String {
         guard let date = notification.createdAt else { return "" }
-        return Self.relativeFormatter.localizedString(for: date, relativeTo: Date())
+        return date.formatted(.relative(presentation: .named))
     }
 
     /// Recency bucket for section grouping: 0 today, 1 this week, 2 earlier.
@@ -120,11 +129,4 @@ final class NotificationsViewModel {
         if date > Date().addingTimeInterval(-7 * 86400) { return 1 }
         return 2
     }
-
-    private static let relativeFormatter: RelativeDateTimeFormatter = {
-        let f = RelativeDateTimeFormatter()
-        f.locale = .autoupdatingCurrent
-        f.unitsStyle = .abbreviated
-        return f
-    }()
 }

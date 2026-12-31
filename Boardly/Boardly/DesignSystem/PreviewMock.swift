@@ -89,7 +89,7 @@
         {
           "items": [
             { "id": "n1", "userId": "u1", "creatorUserId": "u2", "boardId": "b1", "cardId": "c1", "commentId": "cm1", "actionId": null, "type": "mentionInComment", "data": { "card": { "name": "Color system" }, "text": "shall we go with this?" }, "isRead": false, "createdAt": "2026-07-02T07:30:00.000Z", "updatedAt": "2026-07-02T07:30:00.000Z" },
-            { "id": "n2", "userId": "u1", "creatorUserId": "u3", "boardId": "b1", "cardId": "c2", "commentId": null, "actionId": "a2", "type": "moveCard", "data": { "card": { "name": "Tab navigation" } }, "isRead": false, "createdAt": "2026-07-02T05:30:00.000Z", "updatedAt": "2026-07-02T05:30:00.000Z" },
+            { "id": "n2", "userId": "u1", "creatorUserId": "u3", "boardId": "b1", "cardId": "c2", "commentId": null, "actionId": "a2", "type": "moveCard", "data": { "card": { "name": "Tab navigation" }, "toList": { "name": "In Progress" } }, "isRead": false, "createdAt": "2026-07-02T05:30:00.000Z", "updatedAt": "2026-07-02T05:30:00.000Z" },
             { "id": "n3", "userId": "u1", "creatorUserId": "u4", "boardId": "b1", "cardId": "c3", "commentId": null, "actionId": null, "type": "addMemberToCard", "data": { "card": { "name": "VoiceOver testing" } }, "isRead": false, "createdAt": "2026-07-02T03:30:00.000Z", "updatedAt": "2026-07-02T03:30:00.000Z" },
             { "id": "n4", "userId": "u1", "creatorUserId": "u5", "boardId": "b1", "cardId": "c4", "commentId": "cm4", "actionId": null, "type": "commentCard", "data": { "card": { "name": "New home page" }, "text": "Great direction, I'm on board." }, "isRead": false, "createdAt": "2026-06-30T09:00:00.000Z", "updatedAt": "2026-06-30T09:00:00.000Z" }
           ],
@@ -183,7 +183,7 @@
             ],
             "cards": [
               { "id": "c1", "boardId": "b1", "listId": "l1", "name": "New home page — visual exploration", "position": 1, "dueDate": "2026-10-12T09:00:00.000Z", "commentsTotal": 2, "creatorUserId": "u1", "createdAt": "2026-06-29T09:00:00.000Z", "coverAttachmentId": "at1", "stopwatch": { "total": 5040, "startedAt": null } },
-              { "id": "c2", "boardId": "b1", "listId": "l1", "name": "Reusable card component in SwiftUI", "position": 2, "description": "One component for kanban, list and grid.\\n\\n- Labels, due date, tasks, members\\n- Long descriptions must show in full, without a nested scroll view\\n- Light and dark" },
+              { "id": "c2", "boardId": "b1", "listId": "l1", "name": "Reusable card component in SwiftUI", "position": 2, "description": "**Who: design** — repo `boardly-ios`. **Depends on:** 0.3.\\n\\n## Scope\\nOne component for `kanban`, *list* and ~~table~~ grid.\\n\\n- Labels, due date, tasks\\n  - Members as a stack\\n- Long descriptions show in full, see https://example.com/spec\\n\\n1. Light\\n2. Dark\\n\\n- [x] Tokens\\n- [ ] Review\\n\\n> Keep the contrast above 4.5.\\n\\n```\\nCardRowView(card: card)\\n```\\n\\n| View | State |\\n|---|---|\\n| Kanban | Done |\\n| Grid | To do |" },
               { "id": "c3", "boardId": "b1", "listId": "l1", "name": "List the screens to redesign", "position": 3 },
               { "id": "c7", "boardId": "b1", "listId": "l1", "name": "Audit spacing & typography scale", "position": 4, "commentsTotal": 1 },
               { "id": "c8", "boardId": "b1", "listId": "l1", "name": "Dark mode color ramp", "position": 5, "dueDate": "2026-07-20T09:00:00.000Z" },
