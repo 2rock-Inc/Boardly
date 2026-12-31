@@ -421,6 +421,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Boardly uses Face ID to unlock the app.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Boardly saves the attachments you choose to your photo library.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Boardly accesses your photos to attach them to cards and set a project background.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -462,6 +463,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Boardly uses Face ID to unlock the app.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Boardly saves the attachments you choose to your photo library.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Boardly accesses your photos to attach them to cards and set a project background.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;

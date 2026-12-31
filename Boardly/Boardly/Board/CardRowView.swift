@@ -8,6 +8,7 @@ struct CardRowView: View {
     var labels: [BoardlyKit.Label] = []
     var members: [User] = []
     var attachmentCount = 0
+    var showsTimer = TimerVisibility.defaultValue
     /// Cover image URL, resolved from the card's cover attachment (nil = no cover).
     var coverURL: URL?
     /// Image byte loader (goes through the board's cache); nil in previews.
@@ -15,7 +16,7 @@ struct CardRowView: View {
 
     private var completedTasks: Int { tasks.filter(\.isCompleted).count }
     private var commentsTotal: Int { card.commentsTotal ?? 0 }
-    private var stopwatch: Stopwatch? { card.stopwatchValue }
+    private var stopwatch: Stopwatch? { card.boardStopwatch(showsTimer: showsTimer) }
     private var hasMeta: Bool {
         !tasks.isEmpty || card.dueDate != nil || commentsTotal > 0 || attachmentCount > 0
             || stopwatch != nil || !members.isEmpty
@@ -112,13 +113,9 @@ extension BoardPayload {
     /// Resolves a card's cover image URL from its cover attachment, if any.
     func coverURL(for card: Card) -> URL? {
         guard let coverId = card.coverAttachmentId,
-              let attachment = attachments.first(where: { $0.id == coverId }),
-              let data = try? JSONEncoder().encode(attachment.data),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+              let attachment = attachments.first(where: { $0.id == coverId })
         else { return nil }
-        let urlString = (obj["url"] as? String)
-            ?? ((obj["image"] as? [String: Any])?["url"] as? String)
-            ?? ((obj["thumbnailUrls"] as? [String: Any])?["outside360"] as? String)
-        return urlString.flatMap(URL.init(string:))
+        // The original can weigh many megabytes; the rendition is sharp enough here.
+        return (attachment.mediumThumbnailRawURL ?? attachment.rawURL).flatMap(URL.init(string:))
     }
 }

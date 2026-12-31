@@ -8,6 +8,7 @@ struct BoardListModeView: View {
     let cards: (PlankaList) -> [Card]
     let onCardTap: (Card) -> Void
 
+    @AppStorage(TimerVisibility.storageKey) private var showsTimer = TimerVisibility.defaultValue
     @State private var collapsed: Set<String> = []
 
     var body: some View {
@@ -91,7 +92,7 @@ struct BoardListModeView: View {
                     .font(.sans(11.5, .semibold, relativeTo: .caption))
                     .foregroundStyle(Color.boardlyTextSecondary)
             }
-            if let stopwatch = card.stopwatchValue {
+            if let stopwatch = card.boardStopwatch(showsTimer: showsTimer) {
                 StopwatchPill(stopwatch: stopwatch, showsIcon: false)
             }
             if let due = card.dueDate {

@@ -27,17 +27,29 @@ public struct ProfileHTTPClient: HTTPClient {
     }
 
     public func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        try await perform(request) { try await $0.data(for: request) }
+    }
+
+    public func download(for request: URLRequest) async throws -> (URL, URLResponse) {
+        try await perform(request) { try await $0.download(for: request) }
+    }
+
+    /// Runs `send` with the client that suits the request's server.
+    private func perform<Body: Sendable>(
+        _ request: URLRequest,
+        _ send: (any HTTPClient) async throws -> (Body, URLResponse)) async throws -> (Body, URLResponse)
+    {
         guard let url = request.url, isProfileServer(url) else {
-            return try await systemClient.data(for: request)
+            return try await send(systemClient)
         }
         do {
             // Read each time: the user may accept a certificate while this client is in use.
             if let fingerprint = trustStore.trustedFingerprint() {
                 let policy = ServerTrustPolicy(trustedFingerprint: fingerprint)
-                return try await CertificatePinnedHTTPClient(policy: policy).data(for: request)
+                return try await send(CertificatePinnedHTTPClient(policy: policy))
             }
             do {
-                return try await systemClient.data(for: request)
+                return try await send(systemClient)
             } catch let error as URLError where Self.certificateErrors.contains(error.code) {
                 // URLSession doesn't say which certificate it refused, so ask the server.
                 // Nothing is sent, and the certificate is only reported, not accepted.

@@ -15,6 +15,7 @@ struct CardAttachmentsSheet: View {
     @State private var showLinkInput = false
     @State private var linkURL = ""
     @State private var linkName = ""
+    @State private var attachmentPreview = AttachmentPreviewModel()
 
     private var attachments: [Attachment] {
         guard let card = boardVM.payload?.card(id: cardId) else { return [] }
@@ -40,6 +41,7 @@ struct CardAttachmentsSheet: View {
             handleFile(result)
         }
         .onChange(of: photoItem) { _, item in Task { await handlePhoto(item) } }
+        .attachmentPreview(attachmentPreview)
         .alert("Paste a link", isPresented: $showLinkInput) {
             TextField("https://…", text: $linkURL)
             TextField("Name (optional)", text: $linkName)
@@ -107,16 +109,7 @@ struct CardAttachmentsSheet: View {
 
     private func attachmentRow(_ attachment: Attachment) -> some View {
         HStack(spacing: 14) {
-            Image(systemName: attachment.type == "link" ? "link" : "paperclip")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 40, height: 40)
-                .background(Color.boardlySurfaceSecondary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            Text(attachment.name)
-                .font(.sans(14, .semibold))
-                .foregroundStyle(Color.boardlyInk)
-                .lineLimit(1)
-            Spacer(minLength: 0)
+            AttachmentRow(attachment: attachment, boardVM: boardVM, preview: attachmentPreview)
             Button(role: .destructive) {
                 Task { await boardVM.removeAttachment(attachment) }
             } label: {
