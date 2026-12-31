@@ -25,19 +25,7 @@ struct SearchView: View {
                 }
                 .padding(.horizontal, 18)
             }
-            .navigationDestination(for: AppRoute.self) { route in
-                switch route {
-                case let .project(id, name):
-                    ProjectDetailView(client: client, projectId: id, projectName: name, path: $path)
-                case let .board(id, name, projectName, focusCardId):
-                    BoardView(
-                        client: client,
-                        boardId: id,
-                        boardName: name,
-                        projectName: projectName,
-                        focusCardId: focusCardId)
-                }
-            }
+            .appRouteDestinations(client: client, path: $path)
             .toolbar(.hidden, for: .navigationBar)
         }
         .task {

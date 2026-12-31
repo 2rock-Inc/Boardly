@@ -4,8 +4,12 @@ import SwiftUI
 /// The Activity tab: the current user's unread notifications, grouped by recency.
 /// Design screen 11. PLANKA only returns unread notifications, so every row carries the
 /// design's unread look (tinted background and dot).
+///
+/// Tapping a row opens its card and leaves it unread; swiping it right marks it read.
 struct ActivityView: View {
+    let client: PlankaClient
     let viewModel: NotificationsViewModel
+    @State private var path: [AppRoute] = []
 
     private var sections: [(id: Int, title: LocalizedStringKey, items: [PlankaNotification])] {
         let all = viewModel.notifications
@@ -17,46 +21,57 @@ struct ActivityView: View {
     }
 
     var body: some View {
-        BoardlyScreen(title: "Activity") {
-            if !viewModel.notifications.isEmpty {
-                Button("Mark all as read") { Task { await viewModel.markAllRead() } }
-                    .font(.sans(13.5, .bold, relativeTo: .subheadline))
-                    .foregroundStyle(Color.accentColor)
-            }
-        } content: {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    if let error = viewModel.error, viewModel.notifications.isEmpty {
-                        errorState(error)
-                    } else if viewModel.notifications.isEmpty {
-                        emptyState
-                    } else {
-                        ForEach(sections, id: \.id) { section in
-                            VStack(alignment: .leading, spacing: 10) {
-                                BoardlyFieldLabel(section.title)
-                                    .padding(.horizontal, 4)
-                                VStack(spacing: 0) {
-                                    ForEach(Array(section.items.enumerated()), id: \.element.id) { index, notification in
-                                        if index > 0 { BoardlyRowDivider() }
-                                        row(notification)
-                                    }
-                                }
-                                .boardlyCard(padding: 0)
-                            }
-                        }
-                    }
+        NavigationStack(path: $path) {
+            BoardlyScreen(title: "Activity") {
+                if !viewModel.notifications.isEmpty {
+                    Button("Mark all as read") { Task { await viewModel.markAllRead() } }
+                        .font(.sans(13.5, .bold, relativeTo: .subheadline))
+                        .foregroundStyle(Color.accentColor)
                 }
-                .padding(.horizontal, 18)
-                .padding(.bottom, 20)
+            } content: {
+                if viewModel.notifications.isEmpty {
+                    ScrollView {
+                        Group {
+                            if let error = viewModel.error { errorState(error) } else { emptyState }
+                        }
+                        .padding(.horizontal, 18)
+                    }
+                } else {
+                    notificationList
+                }
+            }
+            .task { await viewModel.load() }
+            .refreshable { await viewModel.load() }
+            .appRouteDestinations(client: client, path: $path)
+            .toolbar(.hidden, for: .navigationBar)
+        }
+    }
+
+    /// A `List` rather than the app's usual card stack: swipe actions only work in one.
+    private var notificationList: some View {
+        List {
+            ForEach(sections, id: \.id) { section in
+                Section {
+                    ForEach(section.items) { notification in
+                        row(notification)
+                    }
+                } header: {
+                    BoardlyFieldLabel(section.title)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 10, trailing: 4))
+                }
             }
         }
-        .task { await viewModel.load() }
-        .refreshable { await viewModel.load() }
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(18)
+        .contentMargins(.horizontal, 18, for: .scrollContent)
+        .contentMargins(.top, 0, for: .scrollContent)
+        .scrollContentBackground(.hidden)
+        .animation(.default, value: viewModel.notifications.map(\.id))
     }
 
     private func row(_ notification: PlankaNotification) -> some View {
         Button {
-            Task { await viewModel.markRead(notification) }
+            path.append(viewModel.route(for: notification))
         } label: {
             HStack(alignment: .top, spacing: 11) {
                 AvatarView(name: viewModel.creatorName(notification), size: 34, bordered: false)
@@ -91,10 +106,19 @@ struct ActivityView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 13)
-            .background(Color.boardlyUnread)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.boardlyUnread)
+        .listRowSeparatorTint(Color.boardlySurfaceSecondary)
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            Button { Task { await viewModel.markRead(notification) } } label: {
+                SwiftUI.Label("Mark as read", systemImage: "checkmark")
+            }
+            .tint(.accentColor)
+        }
     }
 
     private var emptyState: some View {
