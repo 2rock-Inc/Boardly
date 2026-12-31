@@ -43,6 +43,7 @@ struct PreferenceOptionsTests {
         #expect(AppTheme.system.localizedName.key == "System")
     }
 
+    @MainActor
     @Test("board timer shows by default and disappears when turned off")
     func boardTimer() throws {
         let json = #"{"id":"c1","boardId":"b1","listId":"l1","name":"Card","stopwatch":{"total":90,"startedAt":null}}"#
