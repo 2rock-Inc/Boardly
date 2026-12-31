@@ -938,6 +938,9 @@ public struct PlankaClient: Sendable {
         let (data, response): (Data, URLResponse)
         do {
             (data, response) = try await httpClient.data(for: request)
+        } catch let error as PlankaAPIError {
+            // Already typed (untrusted certificate): wrapping it would hide it from the app.
+            throw error
         } catch {
             BoardlyLog.tag(.network).icon("❌").error(
                 "Network failure",

@@ -55,6 +55,7 @@ final class LoginViewModel {
             switch apiError {
             case .unauthorized: error = String(localized: "Invalid email/username or password.")
             case .forbidden: error = String(localized: "Login is restricted. Check with your administrator.")
+            case .untrustedCertificate: error = localizedErrorMessage(apiError)
             default: error = String(localized: "Network error. Please check your connection.")
             }
         } catch {
@@ -116,6 +117,7 @@ final class LoginViewModel {
             switch apiError {
             case .unauthorized: error = String(localized: "SSO authentication failed (invalid code or nonce).")
             case .forbidden: error = String(localized: "SSO login was refused by the server.")
+            case .untrustedCertificate: error = localizedErrorMessage(apiError)
             default: error = String(localized: "Network error during SSO login.")
             }
         } catch {
@@ -248,7 +250,11 @@ struct LoginView: View {
         }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await viewModel.loadBootstrap(using: profileStore.makeClient(for: profile)) }
+        // Again once a certificate gets trusted: the first attempt was refused.
+        .task(id: profileStore.trustRevision) {
+            profileStore.reconsiderCertificates(for: profile.id)
+            await viewModel.loadBootstrap(using: profileStore.makeClient(for: profile))
+        }
         .fullScreenCover(item: $viewModel.oidcSession) { session in
             OIDCWebFlow(
                 session: session,
@@ -264,6 +270,7 @@ struct LoginView: View {
     }
 
     private func handleSignIn() {
+        profileStore.reconsiderCertificates(for: profile.id)
         Task {
             let client = profileStore.makeClient(for: profile)
             let outcome = await viewModel.login(using: client)

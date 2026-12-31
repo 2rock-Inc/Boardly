@@ -83,7 +83,9 @@ final class BoardSessionStore {
         if let connection { return connection }
         guard let token = try? TokenStore(profileID: client.profile.id).loadToken() else { return nil }
         let connection = ProfileRealtimeConnection(
-            transport: SocketIOTransport(baseURL: client.profile.baseURL),
+            transport: SocketIOTransport(
+                baseURL: client.profile.baseURL,
+                trustedFingerprint: CertificateTrustStore(profileID: client.profile.id).trustedFingerprint()),
             token: token)
         self.connection = connection
         return connection
