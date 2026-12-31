@@ -331,6 +331,7 @@
                 profile: ServerProfile(name: "Team", baseURL: URL(string: "https://todo.2rock.fr")!),
                 client: PreviewMock.profileClient())
                 .environment(ProfileStore())
+                .environment(AppLock())
         }
     }
 

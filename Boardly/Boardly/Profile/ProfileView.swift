@@ -5,6 +5,7 @@ struct ProfileView: View {
     let profile: ServerProfile
     let client: PlankaClient
     @Environment(ProfileStore.self) private var profileStore
+    @Environment(AppLock.self) private var appLock
     @AppStorage(AppTheme.storageKey) private var appearanceRaw = AppTheme.system.rawValue
     @State private var viewModel: ProfileViewModel?
 
@@ -34,6 +35,7 @@ struct ProfileView: View {
                 errorBanner(error) { Task { await viewModel.load() } }
             }
             preferencesSection(viewModel)
+            securitySection
             accountSection(viewModel)
             actions
             footer(viewModel)
@@ -96,6 +98,38 @@ struct ProfileView: View {
                 }
             }
             .boardlyCard(padding: 0)
+        }
+    }
+
+    // MARK: - Security
+
+    private var securitySection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            BoardlyFieldLabel("Security")
+            Toggle(isOn: Binding(
+                get: { appLock.isEnabled },
+                set: { enabled in Task { await appLock.setEnabled(enabled) } }))
+            {
+                HStack(spacing: 12) {
+                    BoardlyIconTile(systemName: appLock.method.systemImage)
+                    Text(appLock.method.settingTitle)
+                        .font(.boardlyBody)
+                        .foregroundStyle(Color.boardlyInk)
+                }
+            }
+            .tint(.accentColor)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .boardlyCard(padding: 0)
+
+            Text("Boardly locks when you leave the app. Your device passcode always works as a fallback.")
+                .font(.boardlyCallout)
+                .foregroundStyle(Color.boardlyTextTertiary)
+        }
+        .alert("No Passcode Set", isPresented: Bindable(appLock).isUnavailable) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Set a passcode in your device’s Settings to lock Boardly.")
         }
     }
 

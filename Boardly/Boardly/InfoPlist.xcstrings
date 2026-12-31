@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "NSFaceIDUsageDescription" : {
+      "comment" : "Permission prompt shown when turning on the app lock.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boardly uses Face ID to unlock the app."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boardly utilise Face ID pour déverrouiller l’app."
+          }
+        }
+      }
+    },
     "NSPhotoLibraryUsageDescription" : {
       "comment" : "Permission prompt shown when attaching a photo to a card or setting a project background.",
       "localizations" : {
