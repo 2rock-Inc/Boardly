@@ -7,6 +7,7 @@ struct CardDetailView: View {
     @Bindable var boardVM: BoardViewModel
     @Environment(\.dismiss) private var dismiss
 
+    @AppStorage(TimerVisibility.storageKey) private var showsTimer = TimerVisibility.defaultValue
     @State private var isEditingName = false
     @State private var editedName = ""
     @State private var isEditingDescription = false
@@ -282,7 +283,7 @@ struct CardDetailView: View {
                     }
 
                     // The stopwatch writes to the card, so it's an editor affordance.
-                    if canEdit { chronoSection(card: card) }
+                    if canEdit, showsTimer { chronoSection(card: card) }
 
                     commentsSection(card: card).padding(.top, 6)
                     if !actions.isEmpty { activitySection(payload: payload).padding(.top, 6) }

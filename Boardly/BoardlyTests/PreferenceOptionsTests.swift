@@ -44,14 +44,14 @@ struct PreferenceOptionsTests {
     }
 
     @MainActor
-    @Test("board timer shows by default and disappears when turned off")
-    func boardTimer() throws {
+    @Test("timer shows by default and disappears when turned off")
+    func timerVisibility() throws {
         let json = #"{"id":"c1","boardId":"b1","listId":"l1","name":"Card","stopwatch":{"total":90,"startedAt":null}}"#
         let card = try JSONDecoder().decode(Card.self, from: Data(json.utf8))
         #expect(TimerVisibility.defaultValue)
-        #expect(card.boardStopwatch(showsTimer: true)?.total == 90)
-        #expect(card.boardStopwatch(showsTimer: false) == nil)
-        // Hiding it on boards leaves the card's own timer untouched.
+        #expect(card.visibleStopwatch(showsTimer: true)?.total == 90)
+        #expect(card.visibleStopwatch(showsTimer: false) == nil)
+        // Hiding it leaves the card's own timer untouched.
         #expect(card.stopwatchValue?.total == 90)
     }
 }

@@ -16,7 +16,7 @@ struct CardRowView: View {
 
     private var completedTasks: Int { tasks.filter(\.isCompleted).count }
     private var commentsTotal: Int { card.commentsTotal ?? 0 }
-    private var stopwatch: Stopwatch? { card.boardStopwatch(showsTimer: showsTimer) }
+    private var stopwatch: Stopwatch? { card.visibleStopwatch(showsTimer: showsTimer) }
     private var hasMeta: Bool {
         !tasks.isEmpty || card.dueDate != nil || commentsTotal > 0 || attachmentCount > 0
             || stopwatch != nil || !members.isEmpty

@@ -113,11 +113,11 @@ struct ProfileView: View {
 
                 BoardlyRowDivider()
 
-                // Timer on board views — app-local.
+                // Timer visibility across the app — app-local.
                 Toggle(isOn: $showsTimer) {
                     HStack(spacing: 12) {
                         BoardlyIconTile(systemName: "stopwatch")
-                        Text("Timer on Boards")
+                        Text("Timer")
                             .font(.sans(14.5, .medium))
                             .foregroundStyle(Color.boardlyInk)
                     }

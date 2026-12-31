@@ -92,7 +92,7 @@ struct BoardListModeView: View {
                     .font(.sans(11.5, .semibold, relativeTo: .caption))
                     .foregroundStyle(Color.boardlyTextSecondary)
             }
-            if let stopwatch = card.boardStopwatch(showsTimer: showsTimer) {
+            if let stopwatch = card.visibleStopwatch(showsTimer: showsTimer) {
                 StopwatchPill(stopwatch: stopwatch, showsIcon: false)
             }
             if let due = card.dueDate {
