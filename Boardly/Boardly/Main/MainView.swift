@@ -6,6 +6,7 @@ struct MainView: View {
     @Environment(ProfileStore.self) private var profileStore
     @Environment(\.scenePhase) private var scenePhase
     @State private var path: [AppRoute] = []
+    @State private var selectedTab: MainTab = .projects
     @State private var notificationsVM: NotificationsViewModel?
     /// Shared, ref-counted board sessions for this profile — so the same board open
     /// in Projects and Search shares one socket subscription. Reset on profile
@@ -19,8 +20,15 @@ struct MainView: View {
         profileStore.makeClient(for: profile)
     }
 
+    /// Outlined icon, filled only for the selected tab. iOS fills every tab symbol by
+    /// default, hence the explicit variant.
+    private func tabLabel(_ title: LocalizedStringKey, icon tab: MainTab) -> some View {
+        Label(title, systemImage: tab.symbol)
+            .environment(\.symbolVariants, selectedTab == tab ? .fill : .none)
+    }
+
     var body: some View {
-        TabView {
+        TabView(selection: $selectedTab) {
             NavigationStack(path: $path) {
                 ProjectListView(client: client, path: $path)
                     .navigationDestination(for: AppRoute.self) { route in
@@ -37,10 +45,12 @@ struct MainView: View {
                         }
                     }
             }
-            .tabItem { Label("Projects", systemImage: "house") }
+            .tabItem { tabLabel("Projects", icon: .projects) }
+            .tag(MainTab.projects)
 
             SearchView(client: client)
-                .tabItem { Label("Search", systemImage: "magnifyingglass") }
+                .tabItem { tabLabel("Search", icon: .search) }
+                .tag(MainTab.search)
 
             Group {
                 if let notificationsVM {
@@ -49,11 +59,13 @@ struct MainView: View {
                     Color.boardlyBackground.ignoresSafeArea()
                 }
             }
-            .tabItem { Label("Activity", systemImage: "bell") }
+            .tabItem { tabLabel("Activity", icon: .activity) }
+            .tag(MainTab.activity)
             .badge(notificationsVM?.unreadCount ?? 0)
 
             ProfileView(profile: profile, client: client)
-                .tabItem { Label("Profile", systemImage: "person") }
+                .tabItem { tabLabel("Profile", icon: .profile) }
+                .tag(MainTab.profile)
         }
         .tint(.accentColor)
         .environment(boardSessions)
@@ -76,6 +88,20 @@ struct MainView: View {
                 try? await Task.sleep(for: notificationPollInterval)
                 await notificationsVM?.load()
             }
+        }
+    }
+}
+
+/// The four top-level tabs.
+private enum MainTab {
+    case projects, search, activity, profile
+
+    var symbol: String {
+        switch self {
+        case .projects: "house"
+        case .search: "magnifyingglass"
+        case .activity: "bell"
+        case .profile: "person"
         }
     }
 }

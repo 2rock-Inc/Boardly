@@ -22,6 +22,8 @@ struct DesignTokenTests {
         #expect(hex(.boardlySurface, .dark) == "1C1F24")
         #expect(hex(.boardlyCardBorder, .dark) == "262A30")
         #expect(hex(.boardlyInk, .dark) == "ECEAE4")
+        // An unread row must stand out from the card it sits in.
+        #expect(hex(.boardlyUnread, .dark) != hex(.boardlySurface, .dark))
     }
 
     @Test func lightRampMatchesTheDesign() {

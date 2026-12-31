@@ -89,7 +89,7 @@
         {
           "items": [
             { "id": "n1", "userId": "u1", "creatorUserId": "u2", "boardId": "b1", "cardId": "c1", "commentId": "cm1", "actionId": null, "type": "mentionInComment", "data": { "card": { "name": "Color system" }, "text": "shall we go with this?" }, "isRead": false, "createdAt": "2026-07-02T07:30:00.000Z", "updatedAt": "2026-07-02T07:30:00.000Z" },
-            { "id": "n2", "userId": "u1", "creatorUserId": "u3", "boardId": "b1", "cardId": "c2", "commentId": null, "actionId": "a2", "type": "moveCard", "data": { "card": { "name": "Tab navigation" } }, "isRead": false, "createdAt": "2026-07-02T05:30:00.000Z", "updatedAt": "2026-07-02T05:30:00.000Z" },
+            { "id": "n2", "userId": "u1", "creatorUserId": "u3", "boardId": "b1", "cardId": "c2", "commentId": null, "actionId": "a2", "type": "moveCard", "data": { "card": { "name": "Tab navigation" }, "toList": { "name": "In Progress" } }, "isRead": false, "createdAt": "2026-07-02T05:30:00.000Z", "updatedAt": "2026-07-02T05:30:00.000Z" },
             { "id": "n3", "userId": "u1", "creatorUserId": "u4", "boardId": "b1", "cardId": "c3", "commentId": null, "actionId": null, "type": "addMemberToCard", "data": { "card": { "name": "VoiceOver testing" } }, "isRead": false, "createdAt": "2026-07-02T03:30:00.000Z", "updatedAt": "2026-07-02T03:30:00.000Z" },
             { "id": "n4", "userId": "u1", "creatorUserId": "u5", "boardId": "b1", "cardId": "c4", "commentId": "cm4", "actionId": null, "type": "commentCard", "data": { "card": { "name": "New home page" }, "text": "Great direction, I'm on board." }, "isRead": false, "createdAt": "2026-06-30T09:00:00.000Z", "updatedAt": "2026-06-30T09:00:00.000Z" }
           ],

@@ -1,12 +1,24 @@
 import BoardlyKit
 import SwiftUI
 
+/// Card and list totals of one board.
+struct BoardCounts: Equatable {
+    let cards: Int
+    let lists: Int
+
+    /// "24 cards · 4 lists", localized.
+    var summary: String {
+        [String(localized: "\(cards) cards"), String(localized: "\(lists) lists")].joined(separator: " · ")
+    }
+}
+
 @Observable
 @MainActor
 final class ProjectListViewModel {
     var payload: ProjectsPayload?
     var currentUser: User?
-    var cardCounts: [String: Int] = [:]
+    var counts: [String: BoardCounts] = [:]
+    private var loadingCounts: Set<String> = []
     var isLoading = true
     var error: String?
 
@@ -23,14 +35,16 @@ final class ProjectListViewModel {
         }
     }
 
-    /// Per-board card count for a list row ("N cards"). PLANKA has no lightweight
+    /// Per-board counts for a list row ("N cards"). PLANKA has no lightweight
     /// count endpoint, so each count is a full `getBoard` — loaded lazily when the
     /// row appears (not eagerly for every board) and cached for the session, to
     /// avoid a request burst across all projects on large instances.
-    func loadCardCount(_ boardId: String, using client: PlankaClient) async {
-        guard cardCounts[boardId] == nil else { return }
+    /// A board can be shown twice (favorite card and project row): one request serves both.
+    func loadCounts(_ boardId: String, using client: PlankaClient) async {
+        guard counts[boardId] == nil, loadingCounts.insert(boardId).inserted else { return }
+        defer { loadingCounts.remove(boardId) }
         if let board = try? await client.getBoard(id: boardId) {
-            cardCounts[boardId] = board.cards.count
+            counts[boardId] = BoardCounts(cards: board.cards.count, lists: board.sortedLists().count)
         }
     }
 
@@ -88,8 +102,8 @@ struct ProjectListView: View {
         ScrollView {
             // Lazy so off-screen project cards (and their board rows) don't render
             // — each board row loads its card count on appear, bounding the burst.
-            LazyVStack(alignment: .leading, spacing: 18) {
-                searchField
+            LazyVStack(alignment: .leading, spacing: 14) {
+                searchField.padding(.bottom, 8)
 
                 if projects.isEmpty {
                     emptyState
@@ -97,6 +111,7 @@ struct ProjectListView: View {
                     if !favorites.isEmpty {
                         sectionLabel("Favorites")
                         favoritesRow(favorites, payload: payload)
+                            .padding(.bottom, 8)
                     }
 
                     sectionLabel("All Projects")
@@ -107,47 +122,45 @@ struct ProjectListView: View {
                                 project: project,
                                 boards: boards,
                                 members: payload.members(for: project),
-                                cardCounts: viewModel.cardCounts,
-                                loadCount: { boardId in Task { await viewModel.loadCardCount(boardId, using: client) } },
+                                counts: viewModel.counts,
+                                loadCount: { boardId in Task { await viewModel.loadCounts(boardId, using: client) } },
                                 onOpenBoard: { path.append(.board(id: $0.id, name: $0.name, projectName: project.name ?? "")) },
                                 onOpenProject: { path.append(.project(id: project.id, name: project.name ?? "")) })
                         }
                     }
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 20)
+            .padding(.horizontal, 22)
+            .padding(.bottom, 24)
         }
         .refreshable { await viewModel.load(using: client) }
         .scrollDismissesKeyboard(.immediately)
     }
 
     private func sectionLabel(_ text: LocalizedStringKey) -> some View {
-        Text(text)
-            .font(.boardlyMonoLabel)
-            .tracking(1.5)
-            .textCase(.uppercase)
-            .foregroundStyle(Color.boardlyTextSecondary)
+        BoardlyFieldLabel(text).padding(.horizontal, 2)
     }
 
     private func favoritesRow(_ favorites: [Project], payload: ProjectsPayload) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 12) {
+            LazyHStack(spacing: 13) {
                 ForEach(favorites) { project in
-                    let boards = payload.boards(for: project)
-                    Button {
-                        if let first = boards.first {
-                            path.append(.board(id: first.id, name: first.name))
+                    if let board = payload.boards(for: project).first {
+                        Button {
+                            path.append(.board(id: board.id, name: board.name, projectName: project.name ?? ""))
+                        } label: {
+                            FavoriteCard(project: project, board: board, counts: viewModel.counts[board.id])
                         }
-                    } label: {
-                        FavoriteCard(project: project, boardCount: boards.count)
+                        .buttonStyle(.plain)
+                        .onAppear { Task { await viewModel.loadCounts(board.id, using: client) } }
                     }
-                    .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 2)
-            .padding(.bottom, 2)
+            .padding(.horizontal, 22)
+            .padding(.bottom, 3)
         }
+        // Bleed to the screen edges, past the content's side inset.
+        .padding(.horizontal, -22)
     }
 
     private var searchField: some View {
@@ -193,39 +206,48 @@ struct ProjectListView: View {
 
 // MARK: - Favorite card (horizontal)
 
+/// PLANKA favorites are projects, while the design's card shows a board: the card
+/// presents (and opens) the project's first board.
 private struct FavoriteCard: View {
     let project: Project
-    let boardCount: Int
+    let board: Board
+    let counts: BoardCounts?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Rectangle()
                 .fill(projectColor(project.id))
-                .frame(height: 5)
-            VStack(alignment: .leading, spacing: 6) {
+                .frame(height: 7)
+            VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 5) {
                     Image(systemName: "star.fill")
                         .font(.system(size: 11))
-                        .foregroundStyle(Color.labelTeal)
-                    Text(project.name ?? "")
-                        .font(.sans(12))
-                        .foregroundStyle(Color.boardlyTextSecondary)
+                        .foregroundStyle(Color.boardlyWarning)
+                        .accessibilityHidden(true)
+                    Text(verbatim: project.name ?? "")
+                        .font(.sans(11, .semibold, relativeTo: .caption))
+                        .foregroundStyle(Color.boardlyTextTertiary)
                         .lineLimit(1)
                 }
-                Text("\(boardCount) boards")
-                    .font(.sans(17, .bold))
+                .padding(.bottom, 9)
+                Text(verbatim: board.name)
+                    .font(.sans(16, .bold))
+                    .tracking(-0.16)
                     .foregroundStyle(Color.boardlyInk)
                     .lineLimit(1)
+                    .padding(.bottom, 10)
+                Text(verbatim: counts?.summary ?? "…")
+                    .font(.sans(12, .semibold, relativeTo: .caption))
+                    .foregroundStyle(Color.boardlyTextSecondary)
+                    .lineLimit(1)
             }
-            .padding(14)
+            .padding(.horizontal, 14)
+            .padding(.top, 13)
+            .padding(.bottom, 15)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(width: 170)
-        .background(Color.boardlySurface)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.boardlySeparator, lineWidth: 0.5))
+        .frame(width: 158)
+        .boardlySurfaceCard(cornerRadius: 15)
     }
 }
 
@@ -235,57 +257,55 @@ private struct ProjectCard: View {
     let project: Project
     let boards: [Board]
     let members: [User]
-    let cardCounts: [String: Int]
+    let counts: [String: BoardCounts]
     let loadCount: (String) -> Void
     let onOpenBoard: (Board) -> Void
     let onOpenProject: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Text(project.name ?? "")
-                    .font(.sans(16, .bold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                AvatarStack(members: members)
+            Button(action: onOpenProject) {
+                HStack(spacing: 10) {
+                    Text(verbatim: project.name ?? "")
+                        .font(.sans(17, .bold))
+                        .tracking(-0.17)
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    AvatarStack(members: members, borderColor: projectColor(project.id))
+                }
+                .padding(.horizontal, 16)
+                .frame(maxWidth: .infinity, minHeight: 62)
+                .background(projectColor(project.id))
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 13)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(projectColor(project.id))
-            .contentShape(Rectangle())
-            .onTapGesture { onOpenProject() }
+            .buttonStyle(.plain)
 
             VStack(spacing: 0) {
                 ForEach(Array(boards.enumerated()), id: \.element.id) { index, board in
+                    if index > 0 { BoardlyRowDivider() }
                     Button { onOpenBoard(board) } label: {
-                        BoardRow(board: board, cardCount: cardCounts[board.id])
-                            .task { loadCount(board.id) }
+                        BoardRow(
+                            board: board,
+                            cardCount: counts[board.id]?.cards,
+                            // Same board as the favorite card above.
+                            isFavorite: project.isFavorite == true && index == 0)
                     }
                     .buttonStyle(.plain)
-                    if index < boards.count - 1 {
-                        Divider().padding(.leading, 38)
-                    }
+                    .onAppear { loadCount(board.id) }
                 }
             }
-            .background(Color.boardlySurface)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 6)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.boardlySeparator, lineWidth: 0.5))
+        .boardlySurfaceCard(cornerRadius: 16)
     }
 }
 
 private struct BoardRow: View {
     let board: Board
     let cardCount: Int?
-
-    private static let dotColors: [Color] = [.labelTeal, .labelBlue, .labelGreen, .labelPurple, .labelRose]
-    private var dotColor: Color {
-        Self.dotColors[boardlyStableHash(board.id) % Self.dotColors.count]
-    }
+    let isFavorite: Bool
 
     private var meta: String {
         var parts: [String] = []
@@ -297,49 +317,57 @@ private struct BoardRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .fill(dotColor)
-                .frame(width: 8, height: 8)
-            VStack(alignment: .leading, spacing: 2) {
+                .fill(boardColor(board.id))
+                .frame(width: 9, height: 9)
+            VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: board.name)
-                    .font(.sans(15, .semibold))
+                    .font(.sans(15.5, .semibold))
                     .foregroundStyle(Color.boardlyInk)
                     .lineLimit(1)
                 if !meta.isEmpty {
                     Text(verbatim: meta)
-                        .font(.sans(12))
-                        .foregroundStyle(Color.boardlyTextSecondary)
+                        .font(.sans(12, relativeTo: .caption))
+                        .foregroundStyle(Color.boardlyMuted)
                         .lineLimit(1)
                 }
             }
             Spacer(minLength: 0)
+            if isFavorite {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.boardlyWarning)
+                    .accessibilityLabel(Text("Favorite"))
+            }
             Image(systemName: "chevron.right")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Color.boardlyTextTertiary)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .contentShape(Rectangle())
     }
 }
 
+/// Up to three avatars; beyond that, two avatars and a "+N" bubble.
 private struct AvatarStack: View {
     let members: [User]
+    let borderColor: Color
 
     var body: some View {
-        let shown = members.prefix(3)
-        HStack(spacing: -8) {
+        let shown = members.prefix(members.count > 3 ? 2 : 3)
+        HStack(spacing: -9) {
             ForEach(shown) { user in
-                AvatarView(name: user.name, size: 26)
+                AvatarView(name: user.name, size: 28, borderColor: borderColor)
             }
             if members.count > shown.count {
-                Text("+\(members.count - shown.count)")
-                    .font(.mono(10, .semibold))
+                Text(verbatim: "+\(members.count - shown.count)")
+                    .font(.sans(11, .bold, relativeTo: .caption))
                     .foregroundStyle(.white)
-                    .frame(width: 26, height: 26)
-                    .background(.white.opacity(0.25), in: Circle())
-                    .overlay(Circle().stroke(Color.boardlySurface, lineWidth: 2))
+                    .frame(width: 28, height: 28)
+                    .background(Color.labelBlue, in: Circle())
+                    .overlay(Circle().stroke(borderColor, lineWidth: 1.5))
             }
         }
     }

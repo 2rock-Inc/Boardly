@@ -6,6 +6,7 @@ struct SearchView: View {
     let initialQuery: String
     @State private var viewModel: SearchViewModel
     @State private var path: [AppRoute] = []
+    @FocusState private var isSearchFocused: Bool
 
     init(client: PlankaClient, initialQuery: String = "") {
         self.client = client
@@ -17,12 +18,12 @@ struct SearchView: View {
         @Bindable var viewModel = viewModel
         NavigationStack(path: $path) {
             BoardlyScreen(title: "Search") {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 12) {
                     searchField($viewModel.query)
                     scopeChips($viewModel.scope)
                     results
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 18)
             }
             .navigationDestination(for: AppRoute.self) { route in
                 switch route {
@@ -48,11 +49,14 @@ struct SearchView: View {
     // MARK: - Search field + chips
 
     private func searchField(_ text: Binding<String>) -> some View {
-        HStack(spacing: 10) {
+        let isActive = isSearchFocused || !text.wrappedValue.isEmpty
+        return HStack(spacing: 9) {
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(Color.boardlyTextTertiary)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(isActive ? Color.accentColor : Color.boardlyTextTertiary)
             TextField("Search…", text: text)
-                .font(.boardlyBody)
+                .focused($isSearchFocused)
+                .font(.sans(15.5))
                 .foregroundStyle(Color.boardlyInk)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
@@ -61,12 +65,17 @@ struct SearchView: View {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(Color.boardlyTextTertiary)
                 }
+                .accessibilityLabel(Text("Clear"))
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 13)
-        .background(Color.boardlySurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.boardlySeparator, lineWidth: 1))
+        .padding(.vertical, 12)
+        .background(
+            isActive ? Color.boardlySurface : Color.boardlyNeutralFill,
+            in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(isActive ? Color.accentColor : .clear, lineWidth: 1.5))
     }
 
     private func scopeChips(_ scope: Binding<SearchScope>) -> some View {
@@ -75,16 +84,16 @@ struct SearchView: View {
                 let active = scope.wrappedValue == item
                 Button { scope.wrappedValue = item } label: {
                     Text(item.localizedName)
-                        .font(.sans(14, .semibold))
-                        .foregroundStyle(active ? .white : Color.boardlyTextSecondary)
+                        .font(.sans(13, active ? .bold : .semibold, relativeTo: .subheadline))
+                        .foregroundStyle(active ? Color.boardlyOnAccent : Color.boardlyTextSecondary)
                         .padding(.horizontal, 14)
-                        .padding(.vertical, 7)
+                        .padding(.vertical, 6)
                         .background(
-                            active ? Color.accentColor : Color.boardlySurface,
+                            active ? Color.accentColor : Color.boardlyNeutralFill,
                             in: Capsule())
-                        .overlay(active ? nil : Capsule().stroke(Color.boardlySeparator, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(active ? .isSelected : [])
             }
         }
     }
@@ -101,11 +110,11 @@ struct SearchView: View {
             emptyResults
         } else {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 18) {
                     if !viewModel.cardResults.isEmpty {
                         section("Cards", count: viewModel.cardResults.count) {
                             ForEach(Array(viewModel.cardResults.enumerated()), id: \.element.id) { index, hit in
-                                if index > 0 { Divider().padding(.leading, 48) }
+                                if index > 0 { BoardlyRowDivider() }
                                 cardRow(hit)
                             }
                         }
@@ -113,7 +122,7 @@ struct SearchView: View {
                     if !viewModel.boardResults.isEmpty {
                         section("Boards", count: viewModel.boardResults.count) {
                             ForEach(Array(viewModel.boardResults.enumerated()), id: \.element.id) { index, hit in
-                                if index > 0 { Divider().padding(.leading, 48) }
+                                if index > 0 { BoardlyRowDivider() }
                                 boardRow(hit)
                             }
                         }
@@ -121,7 +130,7 @@ struct SearchView: View {
                     if !viewModel.projectResults.isEmpty {
                         section("Projects", count: viewModel.projectResults.count) {
                             ForEach(Array(viewModel.projectResults.enumerated()), id: \.element.id) { index, project in
-                                if index > 0 { Divider().padding(.leading, 48) }
+                                if index > 0 { BoardlyRowDivider() }
                                 projectRow(project)
                             }
                         }
@@ -133,12 +142,13 @@ struct SearchView: View {
     }
 
     private func section(
-        _ title: String,
+        _ title: LocalizedStringResource,
         count: Int,
         @ViewBuilder content: () -> some View) -> some View
     {
-        VStack(alignment: .leading, spacing: 8) {
-            BoardlyFieldLabel("\(title) · \(count)")
+        VStack(alignment: .leading, spacing: 10) {
+            BoardlyFieldLabel(verbatim: "\(String(localized: title)) · \(count)")
+                .padding(.horizontal, 4)
             VStack(spacing: 0) {
                 content()
             }
@@ -154,24 +164,25 @@ struct SearchView: View {
                 projectName: hit.projectName,
                 focusCardId: hit.card.id))
         } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "doc.text")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(Color.boardlyTextTertiary)
-                    .frame(width: 22)
-                VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 11) {
+                Image(systemName: "doc.plaintext")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Color.boardlyBlueInk)
+                    .frame(width: 18)
+                VStack(alignment: .leading, spacing: 1) {
                     Text(highlighted(hit.card.name))
-                        .font(.boardlyBody)
+                        .font(.sans(14.5, .semibold))
                         .foregroundStyle(Color.boardlyInk)
                         .lineLimit(1)
-                    Text(context(hit.projectName, hit.listName))
-                        .font(.boardlyMonoCaption)
-                        .foregroundStyle(Color.boardlyTextTertiary)
+                    Text(context(hit.boardName, hit.listName))
+                        .font(.sans(11.5, relativeTo: .caption))
+                        .foregroundStyle(Color.boardlyMuted)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 8)
             }
-            .padding(14)
+            .padding(.horizontal, 15)
+            .padding(.vertical, 13)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -181,16 +192,18 @@ struct SearchView: View {
         Button {
             path.append(.board(id: hit.board.id, name: hit.board.name, projectName: hit.projectName))
         } label: {
-            HStack(spacing: 12) {
-                Capsule().fill(Color.accentColor).frame(width: 4, height: 34)
-                VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 11) {
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(boardColor(hit.board.id))
+                    .frame(width: 10, height: 32)
+                VStack(alignment: .leading, spacing: 1) {
                     Text(highlighted(hit.board.name))
-                        .font(.boardlyBody)
+                        .font(.sans(14.5, .semibold))
                         .foregroundStyle(Color.boardlyInk)
                         .lineLimit(1)
                     Text(context(hit.projectName, String(localized: "\(hit.cardCount) cards")))
-                        .font(.boardlyMonoCaption)
-                        .foregroundStyle(Color.boardlyTextTertiary)
+                        .font(.sans(11.5, relativeTo: .caption))
+                        .foregroundStyle(Color.boardlyMuted)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 8)
@@ -198,7 +211,8 @@ struct SearchView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Color.boardlyTextTertiary)
             }
-            .padding(14)
+            .padding(.horizontal, 15)
+            .padding(.vertical, 13)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -208,12 +222,12 @@ struct SearchView: View {
         Button {
             path.append(.project(id: project.id, name: project.name ?? ""))
         } label: {
-            HStack(spacing: 12) {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+            HStack(spacing: 11) {
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
                     .fill(projectColor(project.id))
-                    .frame(width: 26, height: 26)
+                    .frame(width: 10, height: 32)
                 Text(highlighted(project.name ?? ""))
-                    .font(.boardlyBody)
+                    .font(.sans(14.5, .semibold))
                     .foregroundStyle(Color.boardlyInk)
                     .lineLimit(1)
                 Spacer(minLength: 8)
@@ -221,7 +235,8 @@ struct SearchView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Color.boardlyTextTertiary)
             }
-            .padding(14)
+            .padding(.horizontal, 15)
+            .padding(.vertical, 13)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -240,8 +255,7 @@ struct SearchView: View {
               let range = text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]),
               let attrRange = Range(range, in: attributed)
         else { return attributed }
-        attributed[attrRange].backgroundColor = Color.accentColor.opacity(0.18)
-        attributed[attrRange].font = .boardlyBody.bold()
+        attributed[attrRange].backgroundColor = Color.boardlyHighlight
         return attributed
     }
 

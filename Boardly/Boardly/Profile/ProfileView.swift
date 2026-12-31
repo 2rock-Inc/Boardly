@@ -11,13 +11,13 @@ struct ProfileView: View {
 
     var body: some View {
         NavigationStack {
-            BoardlyScreen(title: "Profile") {
-                ScrollView {
-                    if let viewModel {
-                        content(viewModel)
-                    }
+            // No screen title here: the design opens on the user's identity.
+            ScrollView {
+                if let viewModel {
+                    content(viewModel)
                 }
             }
+            .background(Color.boardlyBackground.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .task {
                 if viewModel == nil { viewModel = ProfileViewModel(client: client) }
@@ -27,8 +27,11 @@ struct ProfileView: View {
     }
 
     private func content(_ viewModel: ProfileViewModel) -> some View {
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: 18) {
             header(viewModel.user)
+                .padding(.horizontal, 6)
+                .padding(.top, 16)
+                .padding(.bottom, 4)
             // Surface any failure: a load error (which would otherwise hide the
             // user's admin rows) or a preference-save error.
             if let error = viewModel.error {
@@ -40,15 +43,15 @@ struct ProfileView: View {
             actions
             footer(viewModel)
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 18)
         .padding(.bottom, 20)
     }
 
     // MARK: - Preferences (design 13)
 
     private func preferencesSection(_ viewModel: ProfileViewModel) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            BoardlyFieldLabel("Preferences")
+        VStack(alignment: .leading, spacing: 9) {
+            BoardlyFieldLabel("Preferences").padding(.horizontal, 6)
             VStack(spacing: 0) {
                 // Appearance — app-local theme.
                 Menu {
@@ -63,7 +66,7 @@ struct ProfileView: View {
                         showsChevron: true)
                 }
 
-                Divider().padding(.leading, 56)
+                BoardlyRowDivider()
 
                 // Home view — PLANKA pref.
                 Menu {
@@ -74,13 +77,13 @@ struct ProfileView: View {
                     }
                 } label: {
                     SettingsRow(
-                        icon: "square.grid.2x2",
+                        icon: "macwindow",
                         title: "Home View",
                         value: String(localized: viewModel.homeView.localizedName),
                         showsChevron: true)
                 }
 
-                Divider().padding(.leading, 56)
+                BoardlyRowDivider()
 
                 // Markdown editor — PLANKA pref.
                 Menu {
@@ -104,8 +107,8 @@ struct ProfileView: View {
     // MARK: - Security
 
     private var securitySection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            BoardlyFieldLabel("Security")
+        VStack(alignment: .leading, spacing: 9) {
+            BoardlyFieldLabel("Security").padding(.horizontal, 6)
             Toggle(isOn: Binding(
                 get: { appLock.isEnabled },
                 set: { enabled in Task { await appLock.setEnabled(enabled) } }))
@@ -113,12 +116,12 @@ struct ProfileView: View {
                 HStack(spacing: 12) {
                     BoardlyIconTile(systemName: appLock.method.systemImage)
                     Text(appLock.method.settingTitle)
-                        .font(.boardlyBody)
+                        .font(.sans(14.5, .medium))
                         .foregroundStyle(Color.boardlyInk)
                 }
             }
             .tint(.accentColor)
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 15)
             .padding(.vertical, 10)
             .boardlyCard(padding: 0)
 
@@ -160,20 +163,21 @@ struct ProfileView: View {
     // MARK: - Header
 
     private func header(_ user: User?) -> some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 15) {
             AvatarView(name: user?.name ?? profile.name, size: 64, bordered: false)
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: user?.name ?? profile.name)
-                    .font(.sans(21, .heavy))
+                    .font(.sans(21, .heavy, relativeTo: .title2))
+                    .tracking(-0.42)
                     .foregroundStyle(Color.boardlyInk)
                 if let username = user?.username {
                     Text(verbatim: "@\(username)")
-                        .font(.boardlyMonoCaption)
-                        .foregroundStyle(Color.boardlyTextSecondary)
+                        .font(.mono(13.5))
+                        .foregroundStyle(Color.boardlyMuted)
                 }
                 if let subtitle = subtitle(for: user) {
                     Text(verbatim: subtitle)
-                        .font(.boardlyCallout)
+                        .font(.sans(12.5, relativeTo: .caption))
                         .foregroundStyle(Color.boardlyTextTertiary)
                 }
             }
@@ -199,8 +203,8 @@ struct ProfileView: View {
     // MARK: - Sections
 
     private func accountSection(_ viewModel: ProfileViewModel) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            BoardlyFieldLabel("Account & Server")
+        VStack(alignment: .leading, spacing: 9) {
+            BoardlyFieldLabel("Account & Server").padding(.horizontal, 6)
             VStack(spacing: 0) {
                 NavigationLink {
                     NotificationServicesView(viewModel: viewModel)
@@ -210,21 +214,22 @@ struct ProfileView: View {
                         title: "Notifications",
                         value: "\(viewModel.services.count)",
                         showsChevron: true,
-                        tint: .labelPurple, fill: .labelPurple.opacity(0.14))
+                        tint: .boardlyPurpleInk, fill: .labelPurple.opacity(0.14))
                 }
                 .buttonStyle(.plain)
 
-                Divider().padding(.leading, 56)
+                BoardlyRowDivider()
 
                 SettingsRow(
                     icon: "globe",
                     title: "Server",
                     value: profile.baseURL.host ?? profile.baseURL.absoluteString,
+                    valueFont: .mono(13),
                     showsChevron: false,
-                    tint: .labelPurple, fill: .labelPurple.opacity(0.14))
+                    tint: .boardlyPurpleInk, fill: .labelPurple.opacity(0.14))
 
                 if viewModel.isAdmin {
-                    Divider().padding(.leading, 56)
+                    BoardlyRowDivider()
                     NavigationLink {
                         WebhooksView(client: client)
                     } label: {
@@ -232,12 +237,13 @@ struct ProfileView: View {
                             icon: "point.3.connected.trianglepath.dotted",
                             title: "Webhooks",
                             value: nil,
+                            isAdminOnly: true,
                             showsChevron: true,
-                            tint: .labelPurple, fill: .labelPurple.opacity(0.14))
+                            tint: .boardlyBlueInk, fill: .labelBlue.opacity(0.14))
                     }
                     .buttonStyle(.plain)
 
-                    Divider().padding(.leading, 56)
+                    BoardlyRowDivider()
                     NavigationLink {
                         SMTPConfigView(client: client)
                     } label: {
@@ -245,8 +251,9 @@ struct ProfileView: View {
                             icon: "envelope",
                             title: "SMTP Configuration",
                             value: nil,
+                            isAdminOnly: true,
                             showsChevron: true,
-                            tint: .labelPurple, fill: .labelPurple.opacity(0.14))
+                            tint: .boardlyBlueInk, fill: .labelBlue.opacity(0.14))
                     }
                     .buttonStyle(.plain)
                 }
@@ -257,8 +264,10 @@ struct ProfileView: View {
 
     private var actions: some View {
         VStack(spacing: 12) {
-            Button("Switch Server") { profileStore.clearActiveProfile() }
-                .buttonStyle(.boardlySecondary)
+            Button { profileStore.clearActiveProfile() } label: {
+                actionLabel("Switch Server", color: .boardlyInk)
+            }
+            .buttonStyle(.plain)
 
             Button(role: .destructive) {
                 Task {
@@ -266,21 +275,24 @@ struct ProfileView: View {
                     profileStore.clearActiveProfile()
                 }
             } label: {
-                Text("Log Out")
-                    .font(.sans(15, .bold))
-                    .foregroundStyle(Color.boardlyDestructive)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .padding(.vertical, 6)
-                    .boardlySurfaceCard()
+                actionLabel("Log Out", color: .boardlyDestructive)
             }
             .buttonStyle(.plain)
         }
     }
 
+    private func actionLabel(_ title: LocalizedStringKey, color: Color) -> some View {
+        Text(title)
+            .font(.sans(15, .bold))
+            .foregroundStyle(color)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .boardlySurfaceCard()
+    }
+
     private func footer(_ viewModel: ProfileViewModel) -> some View {
         // Version string — proper nouns + numbers, rendered verbatim.
         Text(verbatim: footerText(viewModel))
-            .font(.boardlyMonoCaption)
+            .font(.mono(11.5))
             .foregroundStyle(Color.boardlyTextTertiary)
             .frame(maxWidth: .infinity)
             .padding(.top, 4)
@@ -304,6 +316,9 @@ struct SettingsRow: View {
     let title: LocalizedStringKey
     /// Pre-resolved data (a server name, a localized enum name) — rendered verbatim.
     var value: String?
+    var valueFont: Font = .sans(14)
+    /// Marks rows only an instance admin sees.
+    var isAdminOnly = false
     var showsChevron: Bool
     /// Tinted icon-tile colors (per section: teal for Preferences, purple for Account).
     var tint: Color = .accentColor
@@ -313,13 +328,25 @@ struct SettingsRow: View {
         HStack(spacing: 12) {
             BoardlyIconTile(systemName: icon, tint: tint, fill: fill)
             Text(title)
-                .font(.boardlyBody)
+                .font(.sans(14.5, .medium))
                 .foregroundStyle(Color.boardlyInk)
             Spacer(minLength: 8)
+            if isAdminOnly {
+                Text("Admin")
+                    .font(.mono(9.5, .medium))
+                    .tracking(0.5)
+                    .textCase(.uppercase)
+                    .foregroundStyle(Color.boardlyPurpleInk)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(
+                        Color.labelPurple.opacity(0.14),
+                        in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            }
             if let value {
                 Text(verbatim: value)
-                    .font(.boardlyCallout)
-                    .foregroundStyle(Color.boardlyTextSecondary)
+                    .font(valueFont)
+                    .foregroundStyle(Color.boardlyMuted)
                     .lineLimit(1)
             }
             if showsChevron {
@@ -328,7 +355,7 @@ struct SettingsRow: View {
                     .foregroundStyle(Color.boardlyTextTertiary)
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 15)
         .padding(.vertical, 14)
         .contentShape(Rectangle())
     }
