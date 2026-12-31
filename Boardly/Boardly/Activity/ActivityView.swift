@@ -74,7 +74,11 @@ struct ActivityView: View {
             path.append(viewModel.route(for: notification))
         } label: {
             HStack(alignment: .top, spacing: 11) {
-                AvatarView(name: viewModel.creatorName(notification), size: 34, bordered: false)
+                AvatarView(
+                    name: viewModel.creatorName(notification),
+                    photo: viewModel.payload?.creator(of: notification)?.avatarURL,
+                    size: 34,
+                    bordered: false)
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(viewModel.line(for: notification))

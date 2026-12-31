@@ -159,7 +159,79 @@ public struct PlankaClient: Sendable {
         return response.item
     }
 
+    /// Change the current user's username. PLANKA requires their password for this.
+    public func updateCurrentUsername(_ username: String, currentPassword: String) async throws -> User {
+        struct Body: Encodable { let username: String; let currentPassword: String }
+        let body = try JSONEncoder().encode(Body(username: username, currentPassword: currentPassword))
+        return try await patchCurrentUser("username", body: body)
+    }
+
+    /// Change the current user's email. PLANKA requires their password for this.
+    public func updateCurrentEmail(_ email: String, currentPassword: String) async throws -> User {
+        struct Body: Encodable { let email: String; let currentPassword: String }
+        let body = try JSONEncoder().encode(Body(email: email, currentPassword: currentPassword))
+        return try await patchCurrentUser("email", body: body)
+    }
+
+    private func patchCurrentUser(_ field: String, body: Data) async throws -> User {
+        struct Response: Decodable { let item: User }
+        let id = try requireUserId()
+        let request = try buildRequest(method: "PATCH", path: "/users/\(id)/\(field)", body: body)
+        let response: Response = try await execute(request)
+        return response.item
+    }
+
+    /// Change the current user's password.
+    ///
+    /// This revokes every token issued before, including the one in use. The server
+    /// answers with a replacement, which is stored so that the user stays signed in.
+    public func updateCurrentPassword(_ password: String, currentPassword: String) async throws {
+        struct Body: Encodable { let password: String; let currentPassword: String }
+        struct Included: Decodable { let accessToken: String? }
+        struct Response: Decodable { let included: Included? }
+        let id = try requireUserId()
+        let body = try JSONEncoder().encode(Body(password: password, currentPassword: currentPassword))
+        let request = try buildRequest(method: "PATCH", path: "/users/\(id)/password", body: body)
+        let response: Response = try await execute(request)
+        if let token = response.included?.accessToken { try tokenStore.saveToken(token) }
+        BoardlyLog.tag(.auth).icon("🔑").info("Password changed")
+    }
+
+    public func uploadCurrentUserAvatar(fileName: String, mimeType: String, data: Data) async throws -> User {
+        struct Response: Decodable { let item: User }
+        let id = try requireUserId()
+        let request = try buildMultipartRequest(
+            path: "/users/\(id)/avatar",
+            fields: [:],
+            file: (fieldName: "file", fileName: fileName, mimeType: mimeType, data: data))
+        let response: Response = try await execute(request)
+        return response.item
+    }
+
+    /// Fetch a user's photo from its `User.avatarURL`.
+    ///
+    /// PLANKA builds that URL from its own `BASE_URL` setting, which may not be the address
+    /// this profile uses, so only its path is kept.
+    public func avatarData(rawURL: String) async -> Data? {
+        let path = rawURL.range(of: "/user-avatars/").map { String(rawURL[$0.lowerBound...]) }
+        guard let url = resourceURL(path ?? rawURL) else { return nil }
+        return await imageData(url: url)
+    }
+
     // MARK: - Projects
+
+    /// Create a project the current user manages. Requires the admin or project owner role.
+    ///
+    /// `private` is PLANKA's own default: only its managers and board members see it. A
+    /// `shared` project is also open to the instance's admins.
+    public func createProject(name: String, description: String?, type: String = "private") async throws -> Project {
+        struct Body: Encodable { let type: String; let name: String; let description: String? }
+        struct Response: Decodable { let item: Project }
+        let body = try JSONEncoder().encode(Body(type: type, name: name, description: description))
+        let request = try buildRequest(method: "POST", path: "/projects", body: body)
+        let response: Response = try await execute(request)
+        return response.item
+    }
 
     public func getProjects() async throws -> ProjectsPayload {
         struct ProjectsIncluded: Decodable {
@@ -217,6 +289,27 @@ public struct PlankaClient: Sendable {
 
     // MARK: - Board mutations
 
+    /// Create an empty board. The current user becomes one of its editors.
+    public func createBoard(projectId: String, name: String, position: Double) async throws -> Board {
+        struct Response: Decodable { let item: Board }
+        // Multipart because the endpoint can also take an import file.
+        let request = try buildMultipartRequest(
+            path: "/projects/\(projectId)/boards",
+            fields: ["name": name, "position": String(position)],
+            file: nil)
+        let response: Response = try await execute(request)
+        return response.item
+    }
+
+    public func createList(boardId: String, name: String, position: Double) async throws -> PlankaList {
+        struct Body: Encodable { let type = "active"; let name: String; let position: Double }
+        struct Response: Decodable { let item: PlankaList }
+        let body = try JSONEncoder().encode(Body(name: name, position: position))
+        let request = try buildRequest(method: "POST", path: "/boards/\(boardId)/lists", body: body)
+        let response: Response = try await execute(request)
+        return response.item
+    }
+
     public func renameBoard(id: String, name: String) async throws -> Board {
         struct Body: Encodable { let name: String }
         struct Response: Decodable { let item: Board }
@@ -253,10 +346,11 @@ public struct PlankaClient: Sendable {
 
     // MARK: - Cards
 
-    public func createCard(listId: String, name: String, position: Double) async throws -> Card {
-        struct Body: Encodable { let name: String; let position: Double }
+    /// `type` is `project` or `story`; the server refuses a card without one.
+    public func createCard(listId: String, name: String, position: Double, type: String = "project") async throws -> Card {
+        struct Body: Encodable { let type: String; let name: String; let position: Double }
         struct Response: Decodable { let item: Card }
-        let body = try JSONEncoder().encode(Body(name: name, position: position))
+        let body = try JSONEncoder().encode(Body(type: type, name: name, position: position))
         let request = try buildRequest(method: "POST", path: "/lists/\(listId)/cards", body: body)
         let response: Response = try await execute(request)
         return response.item
@@ -268,6 +362,15 @@ public struct PlankaClient: Sendable {
         let request = try buildRequest(method: "PATCH", path: "/cards/\(id)", body: body)
         let response: Response = try await execute(request)
         return response.item
+    }
+
+    /// Copy a card and everything on it but its comments, into the same list. The server
+    /// names the copy, in the user's language.
+    public func duplicateCard(id: String, position: Double) async throws -> DuplicatedCard {
+        struct Body: Encodable { let position: Double }
+        let body = try JSONEncoder().encode(Body(position: position))
+        let request = try buildRequest(method: "POST", path: "/cards/\(id)/duplicate", body: body)
+        return try await execute(request)
     }
 
     @discardableResult

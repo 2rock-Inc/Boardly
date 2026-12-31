@@ -143,7 +143,56 @@ struct BoardViewModelTests {
         // Position is computed as last-in-list + 65536; l2 was empty → 65536.
         let body = bodyJSON(stub.lastRequest("POST /api/lists/l2/cards"))
         #expect(body["name"] as? String == "New")
+        #expect(body["type"] as? String == "project")
         #expect(body["position"] as? Double == 65536)
+    }
+
+    @Test("duplicateCard adds the copy right below the original")
+    func duplicateCard() async throws {
+        let stub = StubHTTPClient()
+        stub.routes["GET /api/boards/b1"] = (200, boardJSON)
+        stub.routes["POST /api/cards/c1/duplicate"] = (200, """
+        { "item": { "id": "c9", "boardId": "b1", "listId": "l1", "name": "Card A (copy)", "position": 9 }, "included": {} }
+        """)
+        let vm = makeViewModel(stub)
+        await vm.load()
+
+        #expect(try await vm.duplicateCard(#require(vm.payload?.card(id: "c1"))))
+
+        #expect(vm.payload?.card(id: "c9") != nil)
+        #expect(bodyJSON(stub.lastRequest("POST /api/cards/c1/duplicate"))["position"] as? Double == 65537)
+    }
+
+    @Test("archiveCard sends the card to the archive list and drops it from the board")
+    func archiveCard() async throws {
+        let stub = StubHTTPClient()
+        let archive = #"{ "id": "arch", "boardId": "b1", "type": "archive" }, "#
+        stub.routes["GET /api/boards/b1"] = (
+            200, boardJSON.replacingOccurrences(of: #""lists": ["#, with: #""lists": [\#(archive)"#))
+        stub.routes["PATCH /api/cards/c1"] = (200, card(id: "c1", listId: "arch"))
+        let vm = makeViewModel(stub)
+        await vm.load()
+
+        #expect(try await vm.archiveCard(#require(vm.payload?.card(id: "c1"))))
+
+        #expect(vm.payload?.cards.isEmpty == true)
+        #expect(bodyJSON(stub.lastRequest("PATCH /api/cards/c1"))["listId"] as? String == "arch")
+    }
+
+    @Test("a refused archive keeps the card and reports the error")
+    func archiveCardRefused() async throws {
+        let stub = StubHTTPClient()
+        let archive = #"{ "id": "arch", "boardId": "b1", "type": "archive" }, "#
+        stub.routes["GET /api/boards/b1"] = (
+            200, boardJSON.replacingOccurrences(of: #""lists": ["#, with: #""lists": [\#(archive)"#))
+        stub.routes["PATCH /api/cards/c1"] = (403, #"{"code":"E_FORBIDDEN"}"#)
+        let vm = makeViewModel(stub)
+        await vm.load()
+
+        #expect(try await !vm.archiveCard(#require(vm.payload?.card(id: "c1"))))
+
+        #expect(vm.payload?.cards.count == 1)
+        #expect(vm.error != nil)
     }
 
     @Test("moveCard updates the card's listId locally and PATCHes listId")

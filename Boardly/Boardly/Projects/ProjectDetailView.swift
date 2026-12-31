@@ -65,6 +65,24 @@ final class ProjectDetailViewModel {
             .sorted { ($0.position ?? 0) < ($1.position ?? 0) }
     }
 
+    // MARK: - Boards
+
+    /// Create a board after the existing ones. Returns nil if it was not created.
+    func createBoard(name: String, withLists: Bool, using client: PlankaClient) async -> Board? {
+        guard let id = project?.id else { return nil }
+        error = nil
+        let position = (stats.compactMap(\.board.position).max() ?? 0) + 65536
+        do {
+            let result = try await BoardStarter.create(
+                name: name, projectId: id, position: position, withLists: withLists, using: client)
+            stats.append(BoardStat(board: result.board))
+            return result.board
+        } catch {
+            self.error = localizedErrorMessage(error)
+            return nil
+        }
+    }
+
     // MARK: - Editing (General)
 
     @discardableResult
@@ -259,6 +277,9 @@ struct ProjectDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var viewModel = ProjectDetailViewModel()
     @State private var showEdit = false
+    @State private var showNewBoard = false
+    /// Opened once the creation sheet is gone.
+    @State private var createdBoard: Board?
 
     private let columns = Array(
         repeating: GridItem(.flexible(), spacing: 13, alignment: .top), count: 2)
@@ -280,6 +301,25 @@ struct ProjectDetailView: View {
         .sheet(isPresented: $showEdit) {
             EditProjectSheet(viewModel: viewModel, client: client, onDeleted: { dismiss() })
         }
+        .sheet(isPresented: $showNewBoard, onDismiss: openCreatedBoard) {
+            NewBoardSheet(
+                onCreate: { name, withLists in
+                    createdBoard = await viewModel.createBoard(name: name, withLists: withLists, using: client)
+                    return createdBoard != nil
+                },
+                error: viewModel.error)
+        }
+    }
+
+    private func startNewBoard() {
+        viewModel.error = nil
+        showNewBoard = true
+    }
+
+    private func openCreatedBoard() {
+        guard let board = createdBoard else { return }
+        createdBoard = nil
+        path.append(.board(id: board.id, name: board.name, projectName: viewModel.project?.name))
     }
 
     // MARK: - Hero
@@ -365,9 +405,16 @@ struct ProjectDetailView: View {
             HStack {
                 BoardlyFieldLabel("Boards · \(viewModel.stats.count)")
                 Spacer()
-                Label("Board", systemImage: "plus")
-                    .font(.sans(13.5, .bold, relativeTo: .subheadline))
-                    .foregroundStyle(Color.accentColor)
+                // The server only lets the project's managers create one.
+                if viewModel.isManager {
+                    Button { startNewBoard() } label: {
+                        Label("Board", systemImage: "plus")
+                            .font(.sans(13.5, .bold, relativeTo: .subheadline))
+                            .foregroundStyle(Color.accentColor)
+                            .contentShape(Rectangle().inset(by: -12))
+                    }
+                    .buttonStyle(.plain)
+                }
             }
 
             LazyVGrid(columns: columns, spacing: 13) {
@@ -379,7 +426,10 @@ struct ProjectDetailView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                NewBoardCard()
+                if viewModel.isManager {
+                    Button { startNewBoard() } label: { NewBoardCard() }
+                        .buttonStyle(.plain)
+                }
             }
         }
         .padding(.horizontal, 22)
@@ -446,6 +496,7 @@ private struct NewBoardCard: View {
             RoundedRectangle(cornerRadius: 15, style: .continuous)
                 .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
                 .foregroundStyle(Color.boardlyEmptyRing))
+        .contentShape(Rectangle())
     }
 }
 

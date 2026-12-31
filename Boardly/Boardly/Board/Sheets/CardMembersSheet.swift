@@ -93,7 +93,7 @@ struct CardMembersSheet: View {
             }
         } label: {
             HStack(spacing: 14) {
-                AvatarView(name: user.name, size: 36, bordered: false)
+                AvatarView(name: user.name, photo: user.avatarURL, size: 36, bordered: false)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(user.name)
                         .font(.sans(15, .semibold))

@@ -91,7 +91,11 @@ final class BoardViewModel {
         guard let payload else { return }
         let position = payload.nextCardPosition(in: list)
         do {
-            let card = try await client.createCard(listId: list.id, name: name, position: position)
+            let card = try await client.createCard(
+                listId: list.id,
+                name: name,
+                position: position,
+                type: payload.board.defaultCardType ?? "project")
             var updated = payload
             updated.cards.append(card)
             self.payload = updated
@@ -124,6 +128,49 @@ final class BoardViewModel {
             self.error = localizedErrorMessage(error)
         }
     }
+
+    /// Copy a card right below itself. Returns whether it worked.
+    func duplicateCard(_ card: Card) async -> Bool {
+        guard let payload else { return false }
+        do {
+            let copy = try await client.duplicateCard(id: card.id, position: payload.positionBelow(card))
+            self.payload?.insert(copy)
+            return true
+        } catch {
+            self.error = localizedErrorMessage(error)
+            return false
+        }
+    }
+
+    /// Move a card to the top of its list. Returns whether it worked.
+    func pinCard(_ card: Card) async -> Bool {
+        guard let payload else { return false }
+        do {
+            try await replaceCard(client.updateCard(
+                id: card.id,
+                patch: CardPatch(position: payload.topPosition(for: card))))
+            return true
+        } catch {
+            self.error = localizedErrorMessage(error)
+            return false
+        }
+    }
+
+    /// Send a card to the board's archive, which leaves the board. Returns whether it worked.
+    func archiveCard(_ card: Card) async -> Bool {
+        guard let archive = payload?.archiveList else { return false }
+        do {
+            _ = try await client.updateCard(id: card.id, patch: CardPatch(listId: archive.id))
+            payload?.cards.removeAll { $0.id == card.id }
+            return true
+        } catch {
+            self.error = localizedErrorMessage(error)
+            return false
+        }
+    }
+
+    /// The card's address in PLANKA's web app.
+    func webURL(for card: Card) -> URL? { client.resourceURL("/cards/\(card.id)") }
 
     // MARK: - Task CRUD
 

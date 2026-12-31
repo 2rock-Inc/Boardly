@@ -96,7 +96,7 @@ struct MemberStack: View {
     var body: some View {
         HStack(spacing: -8) {
             ForEach(members.prefix(3)) { user in
-                AvatarView(name: user.name, size: size, bordered: members.count > 1)
+                AvatarView(name: user.name, photo: user.avatarURL, size: size, bordered: members.count > 1)
             }
         }
     }

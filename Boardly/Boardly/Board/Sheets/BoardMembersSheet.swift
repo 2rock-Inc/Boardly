@@ -86,7 +86,7 @@ struct BoardMembersSheet: View {
             }
         } label: {
             HStack(spacing: 12) {
-                AvatarView(name: user.name, size: 36, bordered: false)
+                AvatarView(name: user.name, photo: user.avatarURL, size: 36, bordered: false)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: user.name)
                         .font(.boardlyCallout)
