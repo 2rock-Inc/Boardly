@@ -31,19 +31,7 @@ struct MainView: View {
         TabView(selection: $selectedTab) {
             NavigationStack(path: $path) {
                 ProjectListView(client: client, path: $path)
-                    .navigationDestination(for: AppRoute.self) { route in
-                        switch route {
-                        case let .project(id, name):
-                            ProjectDetailView(client: client, projectId: id, projectName: name, path: $path)
-                        case let .board(id, name, projectName, focusCardId):
-                            BoardView(
-                                client: client,
-                                boardId: id,
-                                boardName: name,
-                                projectName: projectName,
-                                focusCardId: focusCardId)
-                        }
-                    }
+                    .appRouteDestinations(client: client, path: $path)
             }
             .tabItem { tabLabel("Projects", icon: .projects) }
             .tag(MainTab.projects)
@@ -54,7 +42,7 @@ struct MainView: View {
 
             Group {
                 if let notificationsVM {
-                    ActivityView(viewModel: notificationsVM)
+                    ActivityView(client: client, viewModel: notificationsVM)
                 } else {
                     Color.boardlyBackground.ignoresSafeArea()
                 }

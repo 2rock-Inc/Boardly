@@ -297,7 +297,8 @@
     struct MockActivityHarness: View {
         @State private var vm = NotificationsViewModel(client: PreviewMock.notificationsClient())
         var body: some View {
-            ActivityView(viewModel: vm)
+            ActivityView(client: PreviewMock.boardClient(), viewModel: vm)
+                .environment(BoardSessionStore())
         }
     }
 

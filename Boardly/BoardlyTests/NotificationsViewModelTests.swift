@@ -5,8 +5,14 @@ import Testing
 @testable import Boardly
 
 private final class NotificationsStubHTTP: HTTPClient, @unchecked Sendable {
+    private(set) var requests: [URLRequest] = []
+
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
-        let json = """
+        requests.append(request)
+        let json = request.httpMethod == "PATCH" ? """
+        {"item":{"id":"n1","userId":"u1","creatorUserId":"u2","boardId":"b1","cardId":"c1","type":"moveCard",
+         "data":{},"isRead":true}}
+        """ : """
         {"items":[
           {"id":"n1","userId":"u1","creatorUserId":"u2","boardId":"b1","cardId":"c1","type":"moveCard",
            "data":{"card":{"name":"Tabs"},"toList":{"name":"Doing"}},"isRead":false,"createdAt":"2026-07-02T07:30:00.000Z"},
@@ -31,12 +37,12 @@ private final class EphemeralKeychain: KeychainStoring, @unchecked Sendable {
 @MainActor
 @Suite("NotificationsViewModel")
 struct NotificationsViewModelTests {
-    private func loaded() async throws -> NotificationsViewModel {
+    private func loaded(http: NotificationsStubHTTP = NotificationsStubHTTP()) async throws -> NotificationsViewModel {
         let profile = try ServerProfile(name: "T", baseURL: #require(URL(string: "https://mock.local")))
         let vm = NotificationsViewModel(client: PlankaClient(
             profile: profile,
             tokenStore: TokenStore(profileID: profile.id, keychainStore: EphemeralKeychain()),
-            httpClient: NotificationsStubHTTP()))
+            httpClient: http))
         await vm.load()
         try #require(vm.notifications.count == 3)
         return vm
@@ -64,5 +70,23 @@ struct NotificationsViewModelTests {
     func sameName() async throws {
         let vm = try await loaded()
         #expect(emphasized(vm.line(for: vm.notifications[2])) == ["Bob", "Bob"])
+    }
+
+    @Test("opening a notification leads to its card, on its board")
+    func routeToCard() async throws {
+        let vm = try await loaded()
+        #expect(vm.route(for: vm.notifications[0]) == .board(id: "b1", name: "", focusCardId: "c1"))
+    }
+
+    @Test("marking as read removes that notification only, and tells the server")
+    func markRead() async throws {
+        let http = NotificationsStubHTTP()
+        let vm = try await loaded(http: http)
+        await vm.markRead(vm.notifications[0])
+        #expect(vm.notifications.map(\.id) == ["n2", "n3"])
+        #expect(vm.unreadCount == 2)
+        let request = try #require(http.requests.last)
+        #expect(request.httpMethod == "PATCH")
+        #expect(request.url?.path().hasSuffix("/notifications/n1") == true)
     }
 }

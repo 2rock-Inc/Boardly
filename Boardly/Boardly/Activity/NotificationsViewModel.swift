@@ -47,6 +47,13 @@ final class NotificationsViewModel {
         }
     }
 
+    /// Where a tapped notification leads: its card, opened on its board. Every PLANKA
+    /// notification is about a card; when that card is gone, `BoardView` stays on the
+    /// board. The payload carries no board name, so the header fills in once it loads.
+    func route(for notification: PlankaNotification) -> AppRoute {
+        .board(id: notification.boardId, name: "", focusCardId: notification.cardId)
+    }
+
     func markAllRead() async {
         let previous = payload
         if let current = payload {
