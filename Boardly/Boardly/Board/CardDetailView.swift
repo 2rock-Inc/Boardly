@@ -169,7 +169,7 @@ struct CardDetailView: View {
         .foregroundStyle(Color.boardlyInk)
         .padding(.horizontal, 4)
         .padding(.bottom, 2)
-        .background(Color.boardlyBackground.opacity(0.96).ignoresSafeArea(edges: .top))
+        .background(Color.boardlyBackground.ignoresSafeArea(edges: .top))
         .overlay(alignment: .bottom) {
             Rectangle().fill(Color.boardlySeparator).frame(height: 1).opacity(showsTitle ? 1 : 0)
         }
@@ -830,22 +830,24 @@ private struct CoverImageView: View {
     @State private var image: UIImage?
 
     var body: some View {
-        Group {
-            if let image {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else {
-                LinearGradient(
-                    colors: [Color.accentColor, Color.accentColor.opacity(0.7)],
-                    startPoint: .topLeading, endPoint: .bottomTrailing)
+        // As an overlay the filled image can't widen its container: laid out directly,
+        // a landscape photo pushes the whole screen past the display edges.
+        Color.clear
+            .frame(height: height)
+            .overlay {
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    LinearGradient(
+                        colors: [Color.accentColor, Color.accentColor.opacity(0.7)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing)
+                }
             }
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: height)
-        .clipped()
-        .task(id: url) {
-            guard let url else { return }
-            image = await load(url).flatMap(UIImage.init(data:))
-        }
+            .clipped()
+            .task(id: url) {
+                guard let url else { return }
+                image = await load(url).flatMap(UIImage.init(data:))
+            }
     }
 }
 

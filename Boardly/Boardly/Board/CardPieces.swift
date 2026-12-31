@@ -117,9 +117,11 @@ struct ListMarker: View {
 }
 
 /// Left-to-right layout that wraps onto new lines — a card can carry more labels
-/// than one line holds.
+/// or figures than one line holds. Items are centered vertically within their line.
 struct WrappingHStack: Layout {
     var spacing: CGFloat = 5
+    /// Gap between lines; defaults to `spacing`.
+    var lineSpacing: CGFloat?
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
         let rows = arrange(width: proposal.width ?? .infinity, subviews: subviews)
@@ -137,14 +139,25 @@ struct WrappingHStack: Layout {
 
     private func arrange(width: CGFloat, subviews: Subviews) -> (frames: [CGRect], width: CGFloat, height: CGFloat) {
         var frames: [CGRect] = []
+        var rowStart = 0
         var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0, maxX: CGFloat = 0
+
+        func closeRow() {
+            for index in rowStart ..< frames.count {
+                frames[index].origin.y = y + (rowHeight - frames[index].height) / 2
+            }
+            rowStart = frames.count
+        }
+
         for subview in subviews {
             let ideal = subview.sizeThatFits(.unspecified)
-            // A single label wider than the card truncates instead of overflowing.
+            // A single item wider than the card truncates instead of overflowing.
             let size = CGSize(width: min(ideal.width, width), height: ideal.height)
-            if x > 0, x + size.width > width {
+            // Half a point of slack: the parent may round the width it hands back.
+            if x > 0, x + size.width > width + 0.5 {
+                closeRow()
                 x = 0
-                y += rowHeight + spacing
+                y += rowHeight + (lineSpacing ?? spacing)
                 rowHeight = 0
             }
             frames.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
@@ -152,6 +165,7 @@ struct WrappingHStack: Layout {
             rowHeight = max(rowHeight, size.height)
             maxX = max(maxX, x - spacing)
         }
+        closeRow()
         return (frames, maxX, y + rowHeight)
     }
 }
