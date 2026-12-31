@@ -63,6 +63,7 @@ public final class ProfileStore {
     public func setActiveProfile(id: UUID) {
         guard profiles.contains(where: { $0.id == id }) else { return }
         BoardlyLog.tag(.profile).icon("🔄").info("Active profile set", metadata: ["id": id.uuidString])
+        if certificateChallenge?.profileID != id { certificateChallenge = nil }
         activeProfileID = id
         userDefaults.set(id.uuidString, forKey: activeProfileKey)
     }
@@ -105,6 +106,8 @@ public final class ProfileStore {
 
     func didMeetUntrustedCertificate(_ certificate: ServerCertificate, profileID: UUID) {
         guard profiles.contains(where: { $0.id == profileID }) else { return }
+        // A late answer from another server must not interrupt the active session.
+        guard activeProfileID == nil || activeProfileID == profileID else { return }
         let trusted = certificateTrustStore(for: profileID).trustedFingerprint()
         // A late answer to a request sent before the user accepted this very certificate.
         guard trusted != certificate.fingerprint else { return }

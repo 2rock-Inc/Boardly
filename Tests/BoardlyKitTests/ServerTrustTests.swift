@@ -211,6 +211,18 @@ struct ProfileStoreCertificateTests {
         #expect(store.certificateChallenge != nil)
     }
 
+    @Test("Another server's certificate never interrupts the active session")
+    func otherProfile() {
+        let active = makeProfile()
+        store.addProfile(active)
+        store.didMeetUntrustedCertificate(certificate, profileID: profile.id)
+        store.setActiveProfile(id: active.id)
+        #expect(store.certificateChallenge == nil)
+
+        store.didMeetUntrustedCertificate(certificate, profileID: profile.id)
+        #expect(store.certificateChallenge == nil)
+    }
+
     @Test("Removing the server forgets its certificate")
     func removal() throws {
         try store.certificateTrustStore(for: profile.id).trust(certificate)
