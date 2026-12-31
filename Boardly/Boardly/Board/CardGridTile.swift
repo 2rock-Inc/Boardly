@@ -51,7 +51,7 @@ struct CardGridTile: View {
         .contentShape(Rectangle())
     }
 
-    private var stopwatch: Stopwatch? { card.boardStopwatch(showsTimer: showsTimer) }
+    private var stopwatch: Stopwatch? { card.visibleStopwatch(showsTimer: showsTimer) }
 
     /// The most useful figure the card has: timer, due date, tasks, else its list.
     @ViewBuilder

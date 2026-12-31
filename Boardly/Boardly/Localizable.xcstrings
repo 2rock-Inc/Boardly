@@ -6273,22 +6273,6 @@
         }
       }
     },
-    "Timer on Boards": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Timer on Boards"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chrono sur les tableaux"
-          }
-        }
-      }
-    },
     "Couldn’t open the attachment": {
       "localizations": {
         "en": {
