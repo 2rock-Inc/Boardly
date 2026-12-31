@@ -8,6 +8,26 @@ final class AddServerViewModel {
     var name: String = ""
     var isValidating: Bool = false
     var error: String?
+    /// The server answered with a certificate iOS doesn't trust; the user has to decide.
+    var certificateChallenge: CertificateChallenge?
+
+    /// The server being added, not in the store yet. Kept while its certificate is judged,
+    /// since what the user accepts is tied to this profile's id.
+    private var pendingProfile: ServerProfile?
+    private let keychainStore: any KeychainStoring
+    private let makeHTTPClient: (ServerProfile, CertificateTrustStore) -> any HTTPClient
+
+    init(
+        keychainStore: any KeychainStoring = KeychainStore(),
+        makeHTTPClient: @escaping (ServerProfile, CertificateTrustStore) -> any HTTPClient = {
+            ProfileHTTPClient(profile: $0, trustStore: $1)
+        })
+    {
+        self.keychainStore = keychainStore
+        self.makeHTTPClient = makeHTTPClient
+    }
+
+    var pendingHost: String { pendingProfile?.baseURL.host ?? "" }
 
     var canValidate: Bool {
         !urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -39,8 +59,38 @@ final class AddServerViewModel {
             : name.trimmingCharacters(in: .whitespacesAndNewlines)
 
         let profile = ServerProfile(name: resolvedName, baseURL: url)
-        let tempTokenStore = TokenStore(profileID: profile.id)
-        let client = PlankaClient(profile: profile, tokenStore: tempTokenStore)
+        return await validate(profile, profileStore: profileStore)
+    }
+
+    /// The user accepted the certificate: remember it for this server and try again.
+    func trustCertificate() throws {
+        guard let challenge = certificateChallenge else { return }
+        try trustStore(for: challenge.profileID).trust(challenge.certificate)
+        certificateChallenge = nil
+    }
+
+    func declineCertificate() {
+        if let pendingProfile { try? trustStore(for: pendingProfile.id).clear() }
+        certificateChallenge = nil
+        pendingProfile = nil
+        error = String(localized: "This server’s certificate isn’t trusted.")
+    }
+
+    func retryPending(profileStore: ProfileStore) async -> ServerProfile? {
+        guard let profile = pendingProfile else { return nil }
+        return await validate(profile, profileStore: profileStore)
+    }
+
+    private func trustStore(for profileID: UUID) -> CertificateTrustStore {
+        CertificateTrustStore(profileID: profileID, keychainStore: keychainStore)
+    }
+
+    private func validate(_ profile: ServerProfile, profileStore: ProfileStore) async -> ServerProfile? {
+        let trustStore = trustStore(for: profile.id)
+        let client = PlankaClient(
+            profile: profile,
+            tokenStore: TokenStore(profileID: profile.id, keychainStore: keychainStore),
+            httpClient: makeHTTPClient(profile, trustStore))
 
         isValidating = true
         error = nil
@@ -48,8 +98,16 @@ final class AddServerViewModel {
 
         do {
             _ = try await client.validateInstance()
+            pendingProfile = nil
             profileStore.addProfile(profile)
             return profile
+        } catch let PlankaAPIError.untrustedCertificate(certificate) {
+            pendingProfile = profile
+            certificateChallenge = CertificateChallenge(
+                profileID: profile.id,
+                certificate: certificate,
+                replacesTrusted: trustStore.trustedFingerprint() != nil)
+            return nil
         } catch PlankaAPIError.instanceUnreachable {
             error = String(localized: "Could not reach a PLANKA instance at that URL.")
         } catch PlankaAPIError.networkError {
@@ -57,6 +115,9 @@ final class AddServerViewModel {
         } catch {
             self.error = localizedErrorMessage(error)
         }
+        // The server isn't added after all, so nothing accepted for it may stay behind.
+        try? trustStore.clear()
+        pendingProfile = nil
         return nil
     }
 }
@@ -135,11 +196,29 @@ struct AddServerView: View {
         }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: Binding(
+            get: { viewModel.certificateChallenge },
+            // Swiped away. After a button, the challenge is already settled.
+            set: { if $0 == nil, viewModel.certificateChallenge != nil { viewModel.declineCertificate() } }))
+        { challenge in
+            CertificateTrustSheet(
+                host: viewModel.pendingHost,
+                challenge: challenge,
+                onTrust: {
+                    try viewModel.trustCertificate()
+                    connect { await viewModel.retryPending(profileStore: profileStore) }
+                },
+                onDecline: { viewModel.declineCertificate() })
+        }
     }
 
     private func handleConnect() {
+        connect { await viewModel.validateAndAdd(profileStore: profileStore) }
+    }
+
+    private func connect(_ attempt: @escaping () async -> ServerProfile?) {
         Task {
-            if let profile = await viewModel.validateAndAdd(profileStore: profileStore) {
+            if let profile = await attempt() {
                 path.append(.login(profileID: profile.id))
             }
         }

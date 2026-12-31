@@ -10,12 +10,21 @@ public final class ProfileStore {
     /// login screen and say why. Reset as soon as a profile is activated.
     public private(set) var expiredProfileID: UUID?
 
+    /// A certificate the active flow ran into and the user has yet to judge.
+    public private(set) var certificateChallenge: CertificateChallenge?
+    /// Changes whenever a certificate gets trusted, so screens that failed can reload.
+    public private(set) var trustRevision = 0
+
+    /// Certificates turned down since launch, not to be asked about on every request.
+    private var declinedCertificates: Set<CertificateChallenge> = []
+    private let keychainStore: any KeychainStoring
     private let userDefaults: UserDefaults
     private let profilesKey = "boardly.profiles"
     private let activeProfileKey = "boardly.activeProfileID"
 
-    public init(userDefaults: UserDefaults = .standard) {
+    public init(userDefaults: UserDefaults = .standard, keychainStore: any KeychainStoring = KeychainStore()) {
         self.userDefaults = userDefaults
+        self.keychainStore = keychainStore
         loadFromUserDefaults()
     }
 
@@ -44,6 +53,8 @@ public final class ProfileStore {
         // (swipe-to-delete bypasses logout) — a deleted server must leave no
         // stranded, still-valid credential behind.
         try? TokenStore(profileID: id).clearToken()
+        try? certificateTrustStore(for: id).clear()
+        if certificateChallenge?.profileID == id { certificateChallenge = nil }
         profiles.removeAll { $0.id == id }
         if activeProfileID == id {
             activeProfileID = profiles.first?.id
@@ -55,6 +66,7 @@ public final class ProfileStore {
     public func setActiveProfile(id: UUID) {
         guard profiles.contains(where: { $0.id == id }) else { return }
         BoardlyLog.tag(.profile).icon("🔄").info("Active profile set", metadata: ["id": id.uuidString])
+        if certificateChallenge?.profileID != id { certificateChallenge = nil }
         expiredProfileID = nil
         activeProfileID = id
         userDefaults.set(id.uuidString, forKey: activeProfileKey)
@@ -84,21 +96,70 @@ public final class ProfileStore {
         userDefaults.removeObject(forKey: activeProfileKey)
     }
 
-    public func makeClient(for profile: ServerProfile, httpClient: any HTTPClient = URLSessionHTTPClient()) -> PlankaClient {
+    /// `httpClient` replaces the profile's own client, which handles its certificate.
+    public func makeClient(for profile: ServerProfile, httpClient: (any HTTPClient)? = nil) -> PlankaClient {
         let tokenStore = TokenStore(profileID: profile.id)
         let profileID = profile.id
-        return PlankaClient(profile: profile, tokenStore: tokenStore, httpClient: httpClient) { [weak self] in
+        return PlankaClient(
+            profile: profile,
+            tokenStore: tokenStore,
+            httpClient: httpClient ?? makeHTTPClient(for: profile))
+        { [weak self] in
             Task { @MainActor in self?.sessionDidExpire(profileID: profileID) }
         }
     }
 
-    public func makeClientForActive(httpClient: any HTTPClient = URLSessionHTTPClient()) -> PlankaClient? {
+    public func makeClientForActive(httpClient: (any HTTPClient)? = nil) -> PlankaClient? {
         guard let profile = activeProfile else { return nil }
         return makeClient(for: profile, httpClient: httpClient)
     }
 
     public func tokenStore(for profile: ServerProfile) -> TokenStore {
         TokenStore(profileID: profile.id)
+    }
+
+    // MARK: - Server certificates
+
+    public func certificateTrustStore(for profileID: UUID) -> CertificateTrustStore {
+        CertificateTrustStore(profileID: profileID, keychainStore: keychainStore)
+    }
+
+    private func makeHTTPClient(for profile: ServerProfile) -> ProfileHTTPClient {
+        let profileID = profile.id
+        return ProfileHTTPClient(profile: profile, trustStore: certificateTrustStore(for: profileID)) { [weak self] certificate in
+            Task { @MainActor in self?.didMeetUntrustedCertificate(certificate, profileID: profileID) }
+        }
+    }
+
+    func didMeetUntrustedCertificate(_ certificate: ServerCertificate, profileID: UUID) {
+        guard profiles.contains(where: { $0.id == profileID }) else { return }
+        // A late answer from another server must not interrupt the active session.
+        guard activeProfileID == nil || activeProfileID == profileID else { return }
+        let trusted = certificateTrustStore(for: profileID).trustedFingerprint()
+        // A late answer to a request sent before the user accepted this very certificate.
+        guard trusted != certificate.fingerprint else { return }
+        let challenge = CertificateChallenge(profileID: profileID, certificate: certificate, replacesTrusted: trusted != nil)
+        guard certificateChallenge == nil, !declinedCertificates.contains(challenge) else { return }
+        certificateChallenge = challenge
+    }
+
+    /// The user accepted the certificate of `certificateChallenge`.
+    public func trust(_ challenge: CertificateChallenge) throws {
+        try certificateTrustStore(for: challenge.profileID).trust(challenge.certificate)
+        certificateChallenge = nil
+        trustRevision += 1
+    }
+
+    /// The user turned it down: connections keep failing, without asking again for this
+    /// certificate until the app restarts or `reconsiderCertificates` is called.
+    public func decline(_ challenge: CertificateChallenge) {
+        declinedCertificates.insert(challenge)
+        certificateChallenge = nil
+    }
+
+    /// The user is opening this server again, so a refused certificate may be asked about.
+    public func reconsiderCertificates(for profileID: UUID) {
+        declinedCertificates = declinedCertificates.filter { $0.profileID != profileID }
     }
 
     // MARK: - Persistence

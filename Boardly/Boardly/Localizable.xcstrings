@@ -1081,6 +1081,22 @@
         }
       }
     },
+    "Certificate Changed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certificate Changed"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le certificat a changé"
+          }
+        }
+      }
+    },
     "Clear filters": {
       "localizations": {
         "en": {
@@ -1141,6 +1157,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Commentaires · %lld"
+          }
+        }
+      }
+    },
+    "Compare this fingerprint with the one on your server. Only this certificate will be accepted, and only for this server.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare this fingerprint with the one on your server. Only this certificate will be accepted, and only for this server."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparez cette empreinte avec celle de votre serveur. Seul ce certificat sera accepté, et uniquement pour ce serveur."
           }
         }
       }
@@ -2478,6 +2510,38 @@
         }
       }
     },
+    "iOS can’t confirm this server’s identity. That is expected if its certificate is self-signed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS can’t confirm this server’s identity. That is expected if its certificate is self-signed."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS ne peut pas confirmer l’identité de ce serveur. C’est normal si son certificat est auto-signé."
+          }
+        }
+      }
+    },
+    "Issued to": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issued to"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Délivré à"
+          }
+        }
+      }
+    },
     "Kanban": {
       "extractionState": "manual",
       "localizations": {
@@ -3686,6 +3750,22 @@
         }
       }
     },
+    "SHA-256 fingerprint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SHA-256 fingerprint"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empreinte SHA-256"
+          }
+        }
+      }
+    },
     "SMTP Configuration": {
       "localizations": {
         "en": {
@@ -4262,6 +4342,22 @@
         }
       }
     },
+    "This server no longer presents the certificate you trusted. Unless it was renewed, someone may be intercepting the connection.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This server no longer presents the certificate you trusted. Unless it was renewed, someone may be intercepting the connection."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce serveur ne présente plus le certificat que vous aviez approuvé. S’il n’a pas été renouvelé, quelqu’un intercepte peut-être la connexion."
+          }
+        }
+      }
+    },
     "This server only allows single sign-on. Use the SSO button instead.": {
       "localizations": {
         "en": {
@@ -4274,6 +4370,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ce serveur n’autorise que l’authentification unique. Utilisez plutôt le bouton SSO."
+          }
+        }
+      }
+    },
+    "This server’s certificate isn’t trusted.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This server’s certificate isn’t trusted."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le certificat de ce serveur n’est pas approuvé."
           }
         }
       }
@@ -4361,6 +4473,22 @@
         }
       }
     },
+    "Trust This Server": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trust This Server"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faire confiance à ce serveur"
+          }
+        }
+      }
+    },
     "Try another term.": {
       "localizations": {
         "en": {
@@ -4373,6 +4501,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Essayez un autre terme."
+          }
+        }
+      }
+    },
+    "Unverified Certificate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unverified Certificate"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certificat non vérifié"
           }
         }
       }

@@ -11,6 +11,9 @@ public enum PlankaAPIError: Error, @unchecked Sendable {
     case invalidParams
     case serverError(Int)
     case networkError(any Error)
+    /// The server's certificate is trusted neither by the system nor by the user. Carries
+    /// the certificate so the app can show it and ask.
+    case untrustedCertificate(ServerCertificate)
     case decodingError(any Error)
     case invalidURL
     case instanceUnreachable
@@ -28,6 +31,7 @@ extension PlankaAPIError: Equatable {
         case (.invalidParams, .invalidParams): true
         case let (.serverError(l), .serverError(r)): l == r
         case (.networkError, .networkError): true
+        case let (.untrustedCertificate(l), .untrustedCertificate(r)): l == r
         case (.decodingError, .decodingError): true
         case (.invalidURL, .invalidURL): true
         case (.instanceUnreachable, .instanceUnreachable): true
@@ -48,6 +52,7 @@ extension PlankaAPIError: LocalizedError {
         case .invalidParams: "Invalid parameters were sent to the server."
         case let .serverError(code): "Server error (\(code))."
         case let .networkError(error): "Network error: \(error.localizedDescription)"
+        case let .untrustedCertificate(certificate): "Untrusted server certificate (SHA-256 \(certificate.fingerprint))."
         case let .decodingError(error): "Failed to parse server response: \(error.localizedDescription)"
         case .invalidURL: "The server URL is invalid."
         case .instanceUnreachable: "Could not reach the PLANKA instance. Check the URL and try again."

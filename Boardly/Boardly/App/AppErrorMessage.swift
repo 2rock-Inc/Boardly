@@ -44,6 +44,8 @@ func localizedErrorMessage(_ error: Error) -> String {
         return String(localized: "Server error (\(code)).")
     case .networkError:
         return String(localized: "A network error occurred. Check your connection.")
+    case .untrustedCertificate:
+        return String(localized: "This server’s certificate isn’t trusted.")
     case .decodingError:
         return String(localized: "Couldn’t read the server’s response.")
     case .invalidURL:

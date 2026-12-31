@@ -24,12 +24,17 @@ struct RootView: View {
                     }
                 }
         }
+        .certificateTrustPrompt(isEnabled: profileStore.activeProfile == nil)
         .fullScreenCover(isPresented: Binding(
             get: { profileStore.activeProfile != nil },
             set: { _ in }))
         {
             if let profile = profileStore.activeProfile {
+                // A new identity once a certificate gets trusted: every screen reloads and
+                // the realtime socket is rebuilt with it.
                 MainView(profile: profile)
+                    .id(profileStore.trustRevision)
+                    .certificateTrustPrompt(isEnabled: true)
             }
         }
         .onChange(of: profileStore.activeProfileID) { _, newValue in
