@@ -119,7 +119,7 @@ final class NotificationsViewModel {
 
     func relativeTime(_ notification: PlankaNotification) -> String {
         guard let date = notification.createdAt else { return "" }
-        return Self.relativeFormatter.localizedString(for: date, relativeTo: Date())
+        return date.formatted(.relative(presentation: .named))
     }
 
     /// Recency bucket for section grouping: 0 today, 1 this week, 2 earlier.
@@ -129,11 +129,4 @@ final class NotificationsViewModel {
         if date > Date().addingTimeInterval(-7 * 86400) { return 1 }
         return 2
     }
-
-    private static let relativeFormatter: RelativeDateTimeFormatter = {
-        let f = RelativeDateTimeFormatter()
-        f.locale = .autoupdatingCurrent
-        f.unitsStyle = .abbreviated
-        return f
-    }()
 }
