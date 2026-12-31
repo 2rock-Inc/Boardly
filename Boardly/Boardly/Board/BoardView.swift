@@ -149,8 +149,9 @@ private struct BoardScreen: View {
                 boardContent
             }
 
-            // A viewer can't create lists or cards — PLANKA refuses the POST outright.
-            if viewModel.payload != nil, viewModel.permissions.canEdit {
+            // A viewer can't create cards — PLANKA refuses the POST outright. And a
+            // card needs a list: an empty board offers to add one instead.
+            if viewModel.payload?.sortedLists().isEmpty == false, viewModel.permissions.canEdit {
                 fab
             }
         }
@@ -256,9 +257,12 @@ private struct BoardScreen: View {
             }
             .boardlyTapTarget("Filter and sort")
             Menu {
-                // Renaming, custom fields and deletion are board administration:
+                // Adding lists, renaming, custom fields and deletion are board administration:
                 // offered only to someone the server will actually let through.
                 if viewModel.permissions.canEdit {
+                    Button { showAddList = true } label: {
+                        Label("Add a list", systemImage: "plus.rectangle.on.rectangle")
+                    }
                     Button {
                         renameText = currentBoardName
                         showRename = true
@@ -337,10 +341,15 @@ private struct BoardScreen: View {
     private var boardContent: some View {
         if let payload = viewModel.payload {
             if payload.sortedLists().isEmpty {
-                ContentUnavailableView(
-                    "No lists",
-                    systemImage: "rectangle.split.3x1",
-                    description: viewModel.permissions.canEdit ? Text("Tap + to create the first list.") : nil)
+                ContentUnavailableView {
+                    Label("No lists", systemImage: "rectangle.split.3x1")
+                } actions: {
+                    if viewModel.permissions.canEdit {
+                        Button("Add a list") { showAddList = true }
+                            .buttonStyle(.borderedProminent)
+                            .foregroundStyle(Color.boardlyOnAccent)
+                    }
+                }
             } else {
                 switch mode {
                 case .kanban: kanbanMode(payload)
@@ -379,6 +388,7 @@ private struct BoardScreen: View {
                             loadImage: { await viewModel.loadImage(url: $0) })
                             .frame(width: 280)
                     }
+                    if viewModel.permissions.canEdit { addListColumn }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 16)
@@ -387,12 +397,38 @@ private struct BoardScreen: View {
                 .frame(maxHeight: .infinity, alignment: .top)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // A new list lands past the right edge: bring it into view.
-            .onChange(of: createdListId) { _, id in
+            // A new list lands past the right edge: bring it into view. `initial`
+            // covers a list created from the grid, which switches to the kanban.
+            .onChange(of: createdListId, initial: true) { _, id in
                 guard let id else { return }
                 withAnimation { proxy.scrollTo(id, anchor: .trailing) }
                 createdListId = nil
             }
+        }
+    }
+
+    /// Trailing column, level with the list names.
+    private var addListColumn: some View {
+        Button { showAddList = true } label: {
+            Label("Add a list", systemImage: "plus")
+                .font(.sans(15, .bold, relativeTo: .headline))
+                .foregroundStyle(Color.boardlyTextSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 4)
+                .contentShape(Rectangle().inset(by: -12))
+        }
+        .buttonStyle(.plain)
+        .frame(width: 280)
+    }
+
+    private func createList() {
+        Task {
+            // On failure the typed name stays, ready for another try.
+            guard let list = await viewModel.createList(name: newListName) else { return }
+            newListName = ""
+            createdListId = list.id
+            // The grid only shows cards, so an empty list would be invisible there.
+            if mode == .grid { mode = .kanban }
         }
     }
 
@@ -424,25 +460,9 @@ private struct BoardScreen: View {
 
     // MARK: - FAB
 
-    /// The kanban columns each have their own "Add a card" row, so there the button
-    /// adds a list. List and Grid have no such row: it adds a card, unless the board
-    /// has no list to put it in.
-    private var fabAddsList: Bool {
-        mode == .kanban || viewModel.payload?.sortedLists().isEmpty == true
-    }
-
-    private func createList() {
-        Task {
-            // On failure the typed name stays, ready for another try.
-            guard let list = await viewModel.createList(name: newListName) else { return }
-            newListName = ""
-            createdListId = list.id
-        }
-    }
-
     private var fab: some View {
         Button {
-            if fabAddsList { showAddList = true } else { showAddCard = true }
+            showAddCard = true
         } label: {
             Image(systemName: "plus")
                 .font(.system(size: 24, weight: .semibold))
@@ -451,7 +471,7 @@ private struct BoardScreen: View {
                 .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .shadow(color: Color.accentColor.opacity(0.4), radius: 12, y: 8)
         }
-        .accessibilityLabel(fabAddsList ? Text("Add list") : Text("Add card"))
+        .accessibilityLabel("Add card")
         .padding(.trailing, 20)
         .padding(.bottom, 20)
     }

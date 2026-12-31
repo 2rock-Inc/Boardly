@@ -570,34 +570,18 @@
         }
       }
     },
-    "Add list": {
+    "Add a list": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add list"
+            "value": "Add a list"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Ajouter une liste"
-          }
-        }
-      }
-    },
-    "Tap + to create the first list.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tap + to create the first list."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Touchez + pour créer la première liste."
           }
         }
       }
