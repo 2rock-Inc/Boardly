@@ -23,7 +23,13 @@ public struct TokenStore: Sendable {
         try keychainStore.delete(for: key)
     }
 
+    /// Whether a token is stored. A Keychain that can't be read right now is not proof of
+    /// absence, so it counts as "yes" rather than sending a signed-in user to the login screen.
     public func hasToken() -> Bool {
-        (try? keychainStore.load(for: key)) != nil
+        do {
+            return try keychainStore.load(for: key) != nil
+        } catch {
+            return true
+        }
     }
 }

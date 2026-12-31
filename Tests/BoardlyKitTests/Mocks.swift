@@ -33,6 +33,8 @@ final class MockHTTPClient: HTTPClient, @unchecked Sendable {
 
 final class MockKeychainStore: KeychainStoring, @unchecked Sendable {
     private var store: [String: String] = [:]
+    /// When set, every read fails, as the real Keychain does before the first unlock.
+    var loadError: Error?
     var saveCallCount = 0
     var deleteCallCount = 0
 
@@ -42,7 +44,8 @@ final class MockKeychainStore: KeychainStoring, @unchecked Sendable {
     }
 
     func load(for key: String) throws -> String? {
-        store[key]
+        if let loadError { throw loadError }
+        return store[key]
     }
 
     func delete(for key: String) throws {

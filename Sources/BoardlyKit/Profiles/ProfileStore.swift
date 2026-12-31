@@ -6,6 +6,9 @@ import Observation
 public final class ProfileStore {
     public private(set) var profiles: [ServerProfile] = []
     public private(set) var activeProfileID: UUID?
+    /// The profile whose session the server just ended, so the app can route to *its*
+    /// login screen and say why. Reset as soon as a profile is activated.
+    public private(set) var expiredProfileID: UUID?
 
     private let userDefaults: UserDefaults
     private let profilesKey = "boardly.profiles"
@@ -52,8 +55,25 @@ public final class ProfileStore {
     public func setActiveProfile(id: UUID) {
         guard profiles.contains(where: { $0.id == id }) else { return }
         BoardlyLog.tag(.profile).icon("🔄").info("Active profile set", metadata: ["id": id.uuidString])
+        expiredProfileID = nil
         activeProfileID = id
         userDefaults.set(id.uuidString, forKey: activeProfileKey)
+    }
+
+    /// The server refused this profile's token: leave the session. Ignored when another
+    /// profile is active by now — a late response must not close someone else's session.
+    func sessionDidExpire(profileID: UUID) {
+        guard activeProfileID == profileID else { return }
+        expiredProfileID = profileID
+        clearActiveProfile()
+    }
+
+    /// Read the profiles again if none were found at launch. iOS can start the app before
+    /// the device is first unlocked, when `UserDefaults` silently reads as empty; without
+    /// this the app would show the welcome screen as if every server were gone.
+    public func reloadIfEmpty() {
+        guard profiles.isEmpty else { return }
+        loadFromUserDefaults()
     }
 
     /// Deactivate the current profile (return to the server picker) without
@@ -66,7 +86,10 @@ public final class ProfileStore {
 
     public func makeClient(for profile: ServerProfile, httpClient: any HTTPClient = URLSessionHTTPClient()) -> PlankaClient {
         let tokenStore = TokenStore(profileID: profile.id)
-        return PlankaClient(profile: profile, tokenStore: tokenStore, httpClient: httpClient)
+        let profileID = profile.id
+        return PlankaClient(profile: profile, tokenStore: tokenStore, httpClient: httpClient) { [weak self] in
+            Task { @MainActor in self?.sessionDidExpire(profileID: profileID) }
+        }
     }
 
     public func makeClientForActive(httpClient: any HTTPClient = URLSessionHTTPClient()) -> PlankaClient? {

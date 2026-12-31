@@ -4,6 +4,9 @@ import SwiftUI
 @main
 struct BoardlyApp: App {
     @State private var profileStore = ProfileStore()
+    @State private var appLock = AppLock()
+    /// Aggregated over every scene: only `.background` once all of them are.
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage(AppTheme.storageKey) private var appearanceRaw = AppTheme.system.rawValue
 
     init() {
@@ -12,6 +15,14 @@ struct BoardlyApp: App {
 
     private var colorScheme: ColorScheme? {
         AppTheme(rawValue: appearanceRaw)?.colorScheme
+    }
+
+    private var root: some View {
+        RootView()
+            .appLockCover(appLock)
+            .environment(profileStore)
+            .environment(appLock)
+            .preferredColorScheme(colorScheme)
     }
 
     var body: some Scene {
@@ -38,11 +49,18 @@ struct BoardlyApp: App {
                 } else if CommandLine.arguments.contains("-mockEditProject") {
                     MockEditProjectHarness()
                 } else {
-                    RootView().environment(profileStore).preferredColorScheme(colorScheme)
+                    root
                 }
             #else
-                RootView().environment(profileStore).preferredColorScheme(colorScheme)
+                root
             #endif
+        }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            switch phase {
+            case .background: appLock.didEnterBackground()
+            case .active: Task { await appLock.didBecomeActive() }
+            default: break
+            }
         }
     }
 }

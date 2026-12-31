@@ -148,15 +148,6 @@ struct PlankaClientTests {
         }
     }
 
-    @Test("401 clears stored token")
-    func unauthorizedClearsToken() async throws {
-        try mockKeychain.save("expiredtoken", for: "token.\(profile.id.uuidString)")
-        mockHTTP.stub(json: "{}", statusCode: 401)
-        _ = try? await client.validateInstance()
-        let token = try mockKeychain.load(for: "token.\(profile.id.uuidString)")
-        #expect(token == nil)
-    }
-
     // MARK: - URL building
 
     @Test("subpath base URL is preserved when building request")

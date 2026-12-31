@@ -951,6 +951,22 @@
         }
       }
     },
+    "Boardly locks when you leave the app. Your device passcode always works as a fallback.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boardly locks when you leave the app. Your device passcode always works as a fallback."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boardly se verrouille quand vous quittez l’app. Le code de l’appareil fonctionne toujours en secours."
+          }
+        }
+      }
+    },
     "Boardly will send your notifications to these external services (Apprise, chat, webhook…).": {
       "localizations": {
         "en": {
@@ -3043,6 +3059,22 @@
         }
       }
     },
+    "No Passcode Set": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Passcode Set"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun code défini"
+          }
+        }
+      }
+    },
     "No background": {
       "localizations": {
         "en": {
@@ -3558,6 +3590,70 @@
         }
       }
     },
+    "Require Face ID": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Require Face ID"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exiger Face ID"
+          }
+        }
+      }
+    },
+    "Require Optic ID": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Require Optic ID"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exiger Optic ID"
+          }
+        }
+      }
+    },
+    "Require Passcode": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Require Passcode"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exiger le code"
+          }
+        }
+      }
+    },
+    "Require Touch ID": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Require Touch ID"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exiger Touch ID"
+          }
+        }
+      }
+    },
     "Retry": {
       "localizations": {
         "en": {
@@ -3766,6 +3862,22 @@
         }
       }
     },
+    "Security": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Security"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sécurité"
+          }
+        }
+      }
+    },
     "Send Test Email": {
       "localizations": {
         "en": {
@@ -3906,6 +4018,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Configurer un serveur"
+          }
+        }
+      }
+    },
+    "Set a passcode in your device’s Settings to lock Boardly.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set a passcode in your device’s Settings to lock Boardly."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Définissez un code dans les Réglages de l’appareil pour verrouiller Boardly."
           }
         }
       }
@@ -4281,6 +4409,38 @@
         }
       }
     },
+    "Unlock": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déverrouiller"
+          }
+        }
+      }
+    },
+    "Unlock Boardly to see your boards.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock Boardly to see your boards."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déverrouillez Boardly pour voir vos tableaux."
+          }
+        }
+      }
+    },
     "Unreadable image.": {
       "localizations": {
         "en": {
@@ -4405,6 +4565,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vos tableaux, vos cartes et votre équipe — réunis dans une app conçue pour vous faire avancer."
+          }
+        }
+      }
+    },
+    "Your session has expired. Please log in again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your session has expired. Please log in again."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre session a expiré. Veuillez vous reconnecter."
           }
         }
       }
