@@ -145,7 +145,7 @@ Boardly is open source (MIT) and contributions are welcome.
 - The SwiftUI app follows a **Model-View** pattern with `@Observable` view models and a path-based `NavigationStack`. Models are generated from PLANKA's own OpenAPI spec (`Reference/planka-openapi.json`). The only third-party dependency is the Socket.IO client, scoped to real-time sync.
 - Architecture notes, conventions, and the phase plan are in [`ROADMAP.md`](ROADMAP.md) and `CLAUDE.md`.
 
-Feature work goes on a `feat/<slug>` branch and is squash-merged into `main` after a passing `swift test`. Commits use emoji conventional messages (e.g. `✨ feat(search): add board search`).
+Feature work goes on a `feat/<slug>` branch and is squash-merged into `dev` after a passing `swift test`. `dev` is merged into `main` for each external release. Commits use emoji conventional messages (e.g. `✨ feat(search): add board search`).
 
 ---
 

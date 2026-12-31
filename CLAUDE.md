@@ -249,7 +249,10 @@ PLANKA returns structured errors. Map these centrally in `BoardlyKit`:
 ## Git workflow
 
 ### Branches
-- `main` — always releasable; no direct commits for features
+- `dev` — integration branch and default target of every PR. Each merge sends an
+  internal TestFlight build
+- `main` — always releasable; only receives `dev`, through a PR. Each merge sends a
+  build to the external testers
 - `feat/<short-slug>` — new features
 - `fix/<short-slug>` — bug fixes
 - `chore/<short-slug>` — tooling, CI, non-functional changes
@@ -270,4 +273,4 @@ Format: `<emoji> <type>(<scope>): <imperative message>`
 
 Example: `✨ feat(auth): add OIDC token exchange flow`
 
-PRs require a passing `swift test` run. Squash-merge into `main`.
+PRs require a passing `swift test` run. Squash-merge into `dev`. Merge `dev` into `main` with a merge commit, never a squash, so the two branches do not diverge.
