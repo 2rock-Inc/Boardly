@@ -51,6 +51,7 @@ struct ProfileView: View {
             preferencesSection(viewModel)
             securitySection
             accountSection(viewModel)
+            aboutSection
             actions
             footer(viewModel)
         }
@@ -291,6 +292,26 @@ struct ProfileView: View {
                     }
                     .buttonStyle(.plain)
                 }
+            }
+            .boardlyCard(padding: 0)
+        }
+    }
+
+    private var aboutSection: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            BoardlyFieldLabel("About").padding(.horizontal, 6)
+            VStack(spacing: 0) {
+                Link(destination: AppLinks.support) {
+                    SettingsRow(icon: "questionmark.circle", title: "Help and Support", value: nil, showsChevron: true)
+                }
+                .buttonStyle(.plain)
+
+                BoardlyRowDivider()
+
+                Link(destination: AppLinks.privacyPolicy) {
+                    SettingsRow(icon: "hand.raised", title: "Privacy Policy", value: nil, showsChevron: true)
+                }
+                .buttonStyle(.plain)
             }
             .boardlyCard(padding: 0)
         }
