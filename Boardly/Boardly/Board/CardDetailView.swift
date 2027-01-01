@@ -213,33 +213,15 @@ struct CardDetailView: View {
         @ViewBuilder label: () -> some View) -> some View
     {
         Menu {
-            Button { startEditingName(card) } label: {
-                SwiftUI.Label("Edit title", systemImage: "pencil")
-            }
-            Menu {
-                ForEach(payload.sortedLists().filter { $0.id != card.listId }) { list in
-                    Button { Task { await boardVM.moveCard(card, to: list) } } label: {
-                        Text(verbatim: list.name ?? String(localized: "Untitled"))
-                    }
+            CardMenuItems(card: card, payload: payload) { action in
+                switch action {
+                case .rename: startEditingName(card)
+                case let .move(list): Task { await boardVM.moveCard(card, to: list) }
+                case .duplicate: duplicateCard(card)
+                case .pin: pinCard(card)
+                case .archive: showArchiveConfirm = true
+                case .delete: showDeleteConfirm = true
                 }
-            } label: {
-                SwiftUI.Label("Move to", systemImage: "arrow.right")
-            }
-            Button { duplicateCard(card) } label: {
-                SwiftUI.Label("Duplicate", systemImage: "plus.square.on.square")
-            }
-            Button { pinCard(card) } label: {
-                SwiftUI.Label("Pin to Top", systemImage: "pin")
-            }
-            .disabled(payload.isFirst(card))
-            if payload.archiveList != nil {
-                Button { showArchiveConfirm = true } label: {
-                    SwiftUI.Label("Archive", systemImage: "archivebox")
-                }
-            }
-            Divider()
-            Button(role: .destructive) { showDeleteConfirm = true } label: {
-                SwiftUI.Label("Delete Card", systemImage: "trash")
             }
         } label: {
             label()
@@ -857,10 +839,8 @@ struct CardDetailView: View {
     }
 
     private func saveCardName(card: Card) {
-        let name = editedName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, name != card.name else { isEditingName = false; return }
         Task {
-            await boardVM.updateCard(card, patch: CardPatch(name: name))
+            await boardVM.renameCard(card, to: editedName)
             isEditingName = false
         }
     }

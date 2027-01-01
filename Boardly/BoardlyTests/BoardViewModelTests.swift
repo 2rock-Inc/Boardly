@@ -230,6 +230,43 @@ struct BoardViewModelTests {
         #expect(vm.error != nil)
     }
 
+    @Test("renameCard sends the trimmed name, and nothing for a blank or unchanged one")
+    func renameCard() async throws {
+        let stub = StubHTTPClient()
+        stub.routes["GET /api/boards/b1"] = (200, boardJSON)
+        stub.routes["PATCH /api/cards/c1"] = (200, card(id: "c1", listId: "l1"))
+        let vm = makeViewModel(stub)
+        await vm.load()
+        let original = try #require(vm.payload?.card(id: "c1"))
+
+        await vm.renameCard(original, to: "  ")
+        await vm.renameCard(original, to: " \(original.name) ")
+        #expect(stub.lastRequest("PATCH /api/cards/c1") == nil)
+
+        await vm.renameCard(original, to: " Renamed ")
+        #expect(bodyJSON(stub.lastRequest("PATCH /api/cards/c1"))["name"] as? String == "Renamed")
+    }
+
+    @Test("the board's card menu asks before renaming, archiving or deleting")
+    func cardMenuAsksFirst() async throws {
+        let stub = StubHTTPClient()
+        stub.routes["GET /api/boards/b1"] = (200, boardJSON)
+        let vm = makeViewModel(stub)
+        await vm.load()
+        let original = try #require(vm.payload?.card(id: "c1"))
+        let menu = CardMenuModel()
+
+        menu.perform(.rename, on: original, in: vm)
+        menu.perform(.archive, on: original, in: vm)
+        menu.perform(.delete, on: original, in: vm)
+
+        #expect(menu.draftName == original.name)
+        #expect(menu.renaming?.id == "c1")
+        #expect(menu.archiving?.id == "c1")
+        #expect(menu.deleting?.id == "c1")
+        #expect(stub.requests.count == 1)
+    }
+
     @Test("moveCard updates the card's listId locally and PATCHes listId")
     func moveCardUpdatesListId() async throws {
         let stub = StubHTTPClient()
