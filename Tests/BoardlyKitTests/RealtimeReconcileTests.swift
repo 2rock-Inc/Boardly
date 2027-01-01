@@ -167,6 +167,16 @@ struct RealtimeEventParsingTests {
 
 @Suite("Realtime reconciliation")
 struct RealtimeReconcileTests {
+    @Test("listDelete drops the list with the cards still in it")
+    func listDelete() {
+        var payload = makePayload()
+        payload.lists = [makeList("l1"), makeList("l2")]
+        payload.cards = [makeCard("c1", list: "l1"), makeCard("c2", list: "l2")]
+        let updated = payload.applying(.listDeleted(id: "l1"))
+        #expect(updated.lists.map(\.id) == ["l2"])
+        #expect(updated.cards.map(\.id) == ["c2"])
+    }
+
     @Test("cardCreate inserts the card")
     func cardCreateInserts() {
         let payload = makePayload(cards: [makeCard("c1")])

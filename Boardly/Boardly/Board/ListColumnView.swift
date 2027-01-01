@@ -6,10 +6,14 @@ struct ListColumnView: View {
     let cards: [Card]
     let payload: BoardPayload
     let onCardTap: (Card) -> Void
+    /// Nil for a board viewer, who gets no card menu.
+    var onMenuAction: ((Card, CardMenuAction) -> Void)?
     let onCreateCard: (String) -> Void
     /// False for a board viewer: the add-card affordance disappears rather than
     /// producing an `E_FORBIDDEN` on submit.
     var canAddCards = true
+    /// Nil for a board viewer, who may not delete lists.
+    var onDelete: (() -> Void)?
     var loadImage: ((URL) async -> Data?)?
 
     @AppStorage(TimerVisibility.storageKey) private var showsTimer = TimerVisibility.defaultValue
@@ -39,6 +43,7 @@ struct ListColumnView: View {
                                     loadImage: loadImage)
                             }
                             .buttonStyle(.plain)
+                            .cardContextMenu(card: card, payload: payload, perform: onMenuAction)
                         }
 
                         if isAddingCard, canAddCards { composer(proxy) }
@@ -71,6 +76,8 @@ struct ListColumnView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 4)
+        .contentShape(Rectangle())
+        .listContextMenu(onDelete: onDelete)
     }
 
     private func composer(_ proxy: ScrollViewProxy) -> some View {

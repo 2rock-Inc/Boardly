@@ -1,6 +1,12 @@
 import BoardlyKit
 import Foundation
 
+/// Where the cards of a deleted list go.
+enum ListCardsDestination: Hashable {
+    case list(id: String)
+    case trash
+}
+
 @Observable
 @MainActor
 final class BoardViewModel {
@@ -100,6 +106,36 @@ final class BoardViewModel {
             self.error = localizedErrorMessage(error)
             return nil
         }
+    }
+
+    /// Delete a list. `destination` says where its cards go; nil stands for a list the user
+    /// confirmed as empty.
+    ///
+    /// The server trashes whatever the list still holds, so unless that was the choice, the
+    /// list only goes once a fresh read shows it empty. A card that can't be moved, or one
+    /// added meanwhile by someone else, keeps it (the latter throws `.conflict`).
+    func deleteList(_ list: PlankaList, cards destination: ListCardsDestination?) async throws {
+        if destination != .trash {
+            var fresh = try await client.getBoard(id: boardId)
+            payload = fresh
+            if case let .list(destinationId) = destination,
+               let target = fresh.lists.first(where: { $0.id == destinationId })
+            {
+                // One by one: PLANKA has no call to move a list's cards to another list.
+                var position = fresh.nextCardPosition(in: target)
+                for card in fresh.cards(for: list) {
+                    try await replaceCard(client.updateCard(
+                        id: card.id,
+                        patch: CardPatch(listId: target.id, position: position)))
+                    position += 65536
+                }
+                fresh = try await client.getBoard(id: boardId)
+                payload = fresh
+            }
+            guard fresh.cards(for: list).isEmpty else { throw PlankaAPIError.conflict }
+        }
+        try await client.deleteList(id: list.id)
+        payload = payload?.applying(.listDeleted(id: list.id))
     }
 
     // MARK: - Card CRUD
@@ -237,6 +273,13 @@ final class BoardViewModel {
         } catch {
             self.error = localizedErrorMessage(error)
         }
+    }
+
+    /// Rename a card. A blank or unchanged name sends nothing.
+    func renameCard(_ card: Card, to name: String) async {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name != card.name else { return }
+        await updateCard(card, patch: CardPatch(name: name))
     }
 
     /// Set or clear a card's due date. Passing `nil` clears it (sends `dueDate: null`).

@@ -5,8 +5,12 @@ import SwiftUI
 /// a single surface and split by hairlines.
 struct BoardListModeView: View {
     let payload: BoardPayload
+    /// Nil for a board viewer, who may not delete lists.
+    var onDeleteList: ((PlankaList) -> Void)?
     let cards: (PlankaList) -> [Card]
     let onCardTap: (Card) -> Void
+    /// Nil for a board viewer, who gets no card menu.
+    var onMenuAction: ((Card, CardMenuAction) -> Void)?
 
     @AppStorage(TimerVisibility.storageKey) private var showsTimer = TimerVisibility.defaultValue
     @State private var collapsed: Set<String> = []
@@ -51,12 +55,14 @@ struct BoardListModeView: View {
                 .contentShape(Rectangle().inset(by: -9))
             }
             .buttonStyle(.plain)
+            .listContextMenu(onDelete: onDeleteList.map { delete in { delete(list) } })
 
             if !isCollapsed, !cards.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(cards) { card in
                         Button { onCardTap(card) } label: { row(card) }
                             .buttonStyle(.plain)
+                            .cardContextMenu(card: card, payload: payload, perform: onMenuAction)
                         if card.id != cards.last?.id {
                             Rectangle().fill(Color.boardlySeparator).frame(height: 1)
                         }
@@ -103,6 +109,8 @@ struct BoardListModeView: View {
         }
         .padding(.horizontal, 15)
         .padding(.vertical, 13)
+        // Opaque on its own: the long press lifts the row out of the shared surface.
+        .background(Color.boardlySurface)
         .contentShape(Rectangle())
     }
 }
