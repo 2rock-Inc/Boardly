@@ -104,6 +104,7 @@ private func makeUser(_ id: String, name: String = "User") -> User {
         isSsoUser: nil,
         isDeactivated: false,
         isDefaultAdmin: nil,
+        lockedFieldNames: nil,
         createdAt: nil,
         updatedAt: nil)
 }

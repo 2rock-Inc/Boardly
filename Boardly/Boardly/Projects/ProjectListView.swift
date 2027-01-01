@@ -29,7 +29,7 @@ final class ProjectListViewModel {
         do {
             let payload = try await client.getProjects()
             self.payload = payload
-            resolveCurrentUser(in: payload, client: client)
+            await resolveCurrentUser(in: payload, client: client)
         } catch {
             self.error = localizedErrorMessage(error)
         }
@@ -48,9 +48,14 @@ final class ProjectListViewModel {
         }
     }
 
-    private func resolveCurrentUser(in payload: ProjectsPayload, client: PlankaClient) {
+    private func resolveCurrentUser(in payload: ProjectsPayload, client: PlankaClient) async {
         guard let uid = client.currentUserId() else { return }
-        currentUser = payload.users.first { $0.id == uid }
+        if let user = payload.users.first(where: { $0.id == uid }) {
+            currentUser = user
+        } else {
+            // Someone without any project yet isn't listed, and may want to create one.
+            currentUser = try? await client.getCurrentUser().user
+        }
     }
 }
 
@@ -64,19 +69,23 @@ struct ProjectListView: View {
     @Binding var path: [AppRoute]
     @State private var viewModel = ProjectListViewModel()
     @State private var query = ""
+    @State private var showNewProject = false
+    /// Opened once the creation sheet is gone.
+    @State private var createdProject: Project?
 
     var body: some View {
         BoardlyScreen(title: "Projects") {
-            Button {
-                // Project creation lands in Phase 5 (admin POST /projects).
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
+            // The server only lets admins and project owners create one.
+            if viewModel.currentUser?.canCreateProjects == true {
+                Button { showNewProject = true } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(Color.accentColor)
+                }
+                .boardlyTapTarget("Add project")
             }
-            .boardlyTapTarget("Add project")
             if let user = viewModel.currentUser {
-                AvatarView(name: user.name, size: 34, bordered: false)
+                AvatarView(name: user.name, photo: user.avatarURL, size: 34, bordered: false)
             }
         } content: {
             Group {
@@ -92,6 +101,16 @@ struct ProjectListView: View {
         .navigationTitle("")
         .toolbar(.hidden, for: .navigationBar)
         .task { await viewModel.load(using: client) }
+        .sheet(isPresented: $showNewProject, onDismiss: openCreatedProject) {
+            NewProjectSheet(client: client) { createdProject = $0 }
+        }
+    }
+
+    private func openCreatedProject() {
+        guard let project = createdProject else { return }
+        createdProject = nil
+        path.append(.project(id: project.id, name: project.name ?? ""))
+        Task { await viewModel.load(using: client) }
     }
 
     @ViewBuilder
@@ -116,17 +135,14 @@ struct ProjectListView: View {
 
                     sectionLabel("All Projects")
                     ForEach(projects) { project in
-                        let boards = payload.boards(for: project)
-                        if !boards.isEmpty {
-                            ProjectCard(
-                                project: project,
-                                boards: boards,
-                                members: payload.members(for: project),
-                                counts: viewModel.counts,
-                                loadCount: { boardId in Task { await viewModel.loadCounts(boardId, using: client) } },
-                                onOpenBoard: { path.append(.board(id: $0.id, name: $0.name, projectName: project.name ?? "")) },
-                                onOpenProject: { path.append(.project(id: project.id, name: project.name ?? "")) })
-                        }
+                        ProjectCard(
+                            project: project,
+                            boards: payload.boards(for: project),
+                            members: payload.members(for: project),
+                            counts: viewModel.counts,
+                            loadCount: { boardId in Task { await viewModel.loadCounts(boardId, using: client) } },
+                            onOpenBoard: { path.append(.board(id: $0.id, name: $0.name, projectName: project.name ?? "")) },
+                            onOpenProject: { path.append(.project(id: project.id, name: project.name ?? "")) })
                     }
                 }
             }
@@ -282,6 +298,14 @@ private struct ProjectCard: View {
             .buttonStyle(.plain)
 
             VStack(spacing: 0) {
+                if boards.isEmpty {
+                    Text("No boards yet")
+                        .font(.sans(14))
+                        .foregroundStyle(Color.boardlyTextTertiary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                }
                 ForEach(Array(boards.enumerated()), id: \.element.id) { index, board in
                     if index > 0 { BoardlyRowDivider() }
                     Button { onOpenBoard(board) } label: {
@@ -359,7 +383,7 @@ private struct AvatarStack: View {
         let shown = members.prefix(members.count > 3 ? 2 : 3)
         HStack(spacing: -9) {
             ForEach(shown) { user in
-                AvatarView(name: user.name, size: 28, borderColor: borderColor)
+                AvatarView(name: user.name, photo: user.avatarURL, size: 28, borderColor: borderColor)
             }
             if members.count > shown.count {
                 Text(verbatim: "+\(members.count - shown.count)")

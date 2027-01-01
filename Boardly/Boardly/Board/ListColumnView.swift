@@ -12,6 +12,7 @@ struct ListColumnView: View {
     var canAddCards = true
     var loadImage: ((URL) async -> Data?)?
 
+    @AppStorage(TimerVisibility.storageKey) private var showsTimer = TimerVisibility.defaultValue
     @State private var newCardName = ""
     @State private var isAddingCard = false
     @FocusState private var addFieldFocused: Bool
@@ -19,7 +20,7 @@ struct ListColumnView: View {
     var body: some View {
         ScrollViewReader { proxy in
             VStack(alignment: .leading, spacing: 11) {
-                header(proxy)
+                header
 
                 // Cards + add-card — fills the column so its content scrolls all the way
                 // to the bottom edge (under the tab bar), matching the list / grid modes.
@@ -33,6 +34,7 @@ struct ListColumnView: View {
                                     labels: payload.labels(for: card),
                                     members: payload.members(for: card),
                                     attachmentCount: payload.attachments(for: card).count,
+                                    showsTimer: showsTimer,
                                     coverURL: payload.coverURL(for: card),
                                     loadImage: loadImage)
                             }
@@ -53,7 +55,7 @@ struct ListColumnView: View {
     }
 
     /// List marker, name and count, sitting directly on the canvas.
-    private func header(_ proxy: ScrollViewProxy) -> some View {
+    private var header: some View {
         HStack(spacing: 8) {
             ListMarker(list: list)
             Text(verbatim: list.name ?? String(localized: "Untitled"))
@@ -67,21 +69,6 @@ struct ListColumnView: View {
                 .padding(.vertical, 1)
                 .background(Color.boardlyNeutralFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             Spacer(minLength: 0)
-            if canAddCards {
-                Button {
-                    startAdding()
-                    // Already open but scrolled away: bring it back into view.
-                    withAnimation { proxy.scrollTo(Self.composerID, anchor: .center) }
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Color.boardlyTextTertiary)
-                }
-                .boardlyTapTarget("Add a card")
-                // Keep the 44pt target without letting it stretch the header.
-                .padding(.vertical, -11)
-                .padding(.trailing, -14)
-            }
         }
         .padding(.horizontal, 4)
     }

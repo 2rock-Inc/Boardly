@@ -72,4 +72,16 @@ extension PlankaAPIError {
         default: nil
         }
     }
+
+    /// For a refusal that carries no PLANKA error code.
+    static func from(statusCode: Int) -> PlankaAPIError {
+        switch statusCode {
+        case 401: .unauthorized
+        case 403: .forbidden
+        case 404: .notFound
+        case 409: .conflict
+        case 422: .invalidParams
+        default: .serverError(statusCode)
+        }
+    }
 }

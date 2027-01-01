@@ -6,6 +6,7 @@
 //  and the value PATCHed can't silently diverge.
 //
 
+import BoardlyKit
 import SwiftUI
 import Testing
 @testable import Boardly
@@ -40,5 +41,17 @@ struct PreferenceOptionsTests {
         #expect(AppTheme.light.colorScheme == .light)
         #expect(AppTheme.dark.colorScheme == .dark)
         #expect(AppTheme.system.localizedName.key == "System")
+    }
+
+    @MainActor
+    @Test("timer shows by default and disappears when turned off")
+    func timerVisibility() throws {
+        let json = #"{"id":"c1","boardId":"b1","listId":"l1","name":"Card","stopwatch":{"total":90,"startedAt":null}}"#
+        let card = try JSONDecoder().decode(Card.self, from: Data(json.utf8))
+        #expect(TimerVisibility.defaultValue)
+        #expect(card.visibleStopwatch(showsTimer: true)?.total == 90)
+        #expect(card.visibleStopwatch(showsTimer: false) == nil)
+        // Hiding it leaves the card's own timer untouched.
+        #expect(card.stopwatchValue?.total == 90)
     }
 }

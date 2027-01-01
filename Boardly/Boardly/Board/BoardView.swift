@@ -104,10 +104,14 @@ private struct BoardScreen: View {
     /// When set (e.g. arriving from search), the board opens this card once loaded.
     let focusCardId: String?
 
+    @AppStorage(TimerVisibility.storageKey) private var showsTimer = TimerVisibility.defaultValue
     @State private var selectedCardId: SelectedCard?
     @State private var didFocusCard = false
     @State private var mode: BoardViewMode = .kanban
     @State private var showAddCard = false
+    @State private var showAddList = false
+    @State private var newListName = ""
+    @State private var createdListId: String?
     @State private var showCustomFieldsSheet = false
     @State private var showFilters = false
     @State private var filter = BoardFilter()
@@ -145,8 +149,9 @@ private struct BoardScreen: View {
                 boardContent
             }
 
-            // A viewer can't create cards — PLANKA refuses the POST outright.
-            if viewModel.payload != nil, viewModel.permissions.canEdit {
+            // A viewer can't create cards — PLANKA refuses the POST outright. And a
+            // card needs a list: an empty board offers to add one instead.
+            if viewModel.payload?.sortedLists().isEmpty == false, viewModel.permissions.canEdit {
                 fab
             }
         }
@@ -189,6 +194,11 @@ private struct BoardScreen: View {
                     Task { await viewModel.createCard(in: list, name: title) }
                 }
             }
+        }
+        .alert("New List", isPresented: $showAddList) {
+            TextField("List name", text: $newListName)
+            Button("Create") { createList() }
+            Button("Cancel", role: .cancel) { newListName = "" }
         }
         .alert("Rename board", isPresented: $showRename) {
             TextField("Board name", text: $renameText)
@@ -247,9 +257,12 @@ private struct BoardScreen: View {
             }
             .boardlyTapTarget("Filter and sort")
             Menu {
-                // Renaming, custom fields and deletion are board administration:
+                // Adding lists, renaming, custom fields and deletion are board administration:
                 // offered only to someone the server will actually let through.
                 if viewModel.permissions.canEdit {
+                    Button { showAddList = true } label: {
+                        Label("Add a list", systemImage: "plus.rectangle.on.rectangle")
+                    }
                     Button {
                         renameText = currentBoardName
                         showRename = true
@@ -328,10 +341,15 @@ private struct BoardScreen: View {
     private var boardContent: some View {
         if let payload = viewModel.payload {
             if payload.sortedLists().isEmpty {
-                ContentUnavailableView(
-                    "No lists",
-                    systemImage: "rectangle.split.3x1",
-                    description: Text("Add lists to this board from the web app."))
+                ContentUnavailableView {
+                    Label("No lists", systemImage: "rectangle.split.3x1")
+                } actions: {
+                    if viewModel.permissions.canEdit {
+                        Button("Add a list") { showAddList = true }
+                            .buttonStyle(.borderedProminent)
+                            .foregroundStyle(Color.boardlyOnAccent)
+                    }
+                }
             } else {
                 switch mode {
                 case .kanban: kanbanMode(payload)
@@ -354,29 +372,64 @@ private struct BoardScreen: View {
     // MARK: Kanban
 
     private func kanbanMode(_ payload: BoardPayload) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .top, spacing: 14) {
-                ForEach(payload.sortedLists()) { list in
-                    ListColumnView(
-                        list: list,
-                        cards: visibleCards(in: list, payload: payload),
-                        payload: payload,
-                        onCardTap: { selectedCardId = SelectedCard(id: $0.id) },
-                        onCreateCard: { name in
-                            Task { await viewModel.createCard(in: list, name: name) }
-                        },
-                        canAddCards: viewModel.permissions.canEdit,
-                        loadImage: { await viewModel.loadImage(url: $0) })
-                        .frame(width: 280)
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 14) {
+                    ForEach(payload.sortedLists()) { list in
+                        ListColumnView(
+                            list: list,
+                            cards: visibleCards(in: list, payload: payload),
+                            payload: payload,
+                            onCardTap: { selectedCardId = SelectedCard(id: $0.id) },
+                            onCreateCard: { name in
+                                Task { await viewModel.createCard(in: list, name: name) }
+                            },
+                            canAddCards: viewModel.permissions.canEdit,
+                            loadImage: { await viewModel.loadImage(url: $0) })
+                            .frame(width: 280)
+                    }
+                    if viewModel.permissions.canEdit { addListColumn }
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                // Stretch the columns to the full viewport height so each column's card
+                // list scrolls to the bottom edge (under the tab bar), like list / grid.
+                .frame(maxHeight: .infinity, alignment: .top)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 16)
-            // Stretch the columns to the full viewport height so each column's card
-            // list scrolls to the bottom edge (under the tab bar), like list / grid.
-            .frame(maxHeight: .infinity, alignment: .top)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // A new list lands past the right edge: bring it into view. `initial`
+            // covers a list created from the grid, which switches to the kanban.
+            .onChange(of: createdListId, initial: true) { _, id in
+                guard let id else { return }
+                withAnimation { proxy.scrollTo(id, anchor: .trailing) }
+                createdListId = nil
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// Trailing column, level with the list names.
+    private var addListColumn: some View {
+        Button { showAddList = true } label: {
+            Label("Add a list", systemImage: "plus")
+                .font(.sans(15, .bold, relativeTo: .headline))
+                .foregroundStyle(Color.boardlyTextSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 4)
+                .contentShape(Rectangle().inset(by: -12))
+        }
+        .buttonStyle(.plain)
+        .frame(width: 280)
+    }
+
+    private func createList() {
+        Task {
+            // On failure the typed name stays, ready for another try.
+            guard let list = await viewModel.createList(name: newListName) else { return }
+            newListName = ""
+            createdListId = list.id
+            // The grid only shows cards, so an empty list would be invisible there.
+            if mode == .grid { mode = .kanban }
+        }
     }
 
     // MARK: Grille
@@ -393,6 +446,7 @@ private struct BoardScreen: View {
                                 tasks: payload.taskLists(for: card).flatMap { payload.tasks(for: $0) },
                                 labels: payload.labels(for: card),
                                 members: payload.members(for: card),
+                                showsTimer: showsTimer,
                                 coverURL: payload.coverURL(for: card),
                                 loadImage: { await viewModel.loadImage(url: $0) })
                         }

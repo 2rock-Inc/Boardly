@@ -7,6 +7,7 @@ struct ProfileView: View {
     @Environment(ProfileStore.self) private var profileStore
     @Environment(AppLock.self) private var appLock
     @AppStorage(AppTheme.storageKey) private var appearanceRaw = AppTheme.system.rawValue
+    @AppStorage(TimerVisibility.storageKey) private var showsTimer = TimerVisibility.defaultValue
     @State private var viewModel: ProfileViewModel?
 
     var body: some View {
@@ -28,10 +29,20 @@ struct ProfileView: View {
 
     private func content(_ viewModel: ProfileViewModel) -> some View {
         VStack(alignment: .leading, spacing: 18) {
-            header(viewModel.user)
-                .padding(.horizontal, 6)
-                .padding(.top, 16)
-                .padding(.bottom, 4)
+            NavigationLink {
+                if let user = viewModel.user {
+                    AccountView(viewModel: AccountViewModel(client: client, user: user) { viewModel.user = $0 })
+                }
+            } label: {
+                header(viewModel.user)
+                    .padding(.horizontal, 6)
+                    .padding(.top, 16)
+                    .padding(.bottom, 4)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(viewModel.user == nil)
+            .accessibilityHint("Edit Account")
             // Surface any failure: a load error (which would otherwise hide the
             // user's admin rows) or a preference-save error.
             if let error = viewModel.error {
@@ -99,6 +110,21 @@ struct ProfileView: View {
                         value: String(localized: viewModel.editorMode.localizedName),
                         showsChevron: true)
                 }
+
+                BoardlyRowDivider()
+
+                // Timer visibility across the app — app-local.
+                Toggle(isOn: $showsTimer) {
+                    HStack(spacing: 12) {
+                        BoardlyIconTile(systemName: "stopwatch")
+                        Text("Timer")
+                            .font(.sans(14.5, .medium))
+                            .foregroundStyle(Color.boardlyInk)
+                    }
+                }
+                .tint(.accentColor)
+                .padding(.horizontal, 15)
+                .padding(.vertical, 10)
             }
             .boardlyCard(padding: 0)
         }
@@ -164,7 +190,10 @@ struct ProfileView: View {
 
     private func header(_ user: User?) -> some View {
         HStack(spacing: 15) {
-            AvatarView(name: user?.name ?? profile.name, size: 64, bordered: false)
+            AvatarView(name: user?.name ?? profile.name, photo: user?.avatarURL, size: 64, bordered: false)
+                .overlay(alignment: .bottomTrailing) {
+                    if user != nil { CameraBadge(size: 24).offset(x: 2, y: 2) }
+                }
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: user?.name ?? profile.name)
                     .font(.sans(21, .heavy, relativeTo: .title2))
@@ -182,6 +211,11 @@ struct ProfileView: View {
                 }
             }
             Spacer(minLength: 0)
+            if user != nil {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.boardlyTextTertiary)
+            }
         }
     }
 
