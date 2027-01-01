@@ -6,6 +6,8 @@ struct ListColumnView: View {
     let cards: [Card]
     let payload: BoardPayload
     let onCardTap: (Card) -> Void
+    /// Nil for a board viewer, who gets no card menu.
+    var onMenuAction: ((Card, CardMenuAction) -> Void)?
     let onCreateCard: (String) -> Void
     /// False for a board viewer: the add-card affordance disappears rather than
     /// producing an `E_FORBIDDEN` on submit.
@@ -39,6 +41,7 @@ struct ListColumnView: View {
                                     loadImage: loadImage)
                             }
                             .buttonStyle(.plain)
+                            .cardContextMenu(card: card, payload: payload, perform: onMenuAction)
                         }
 
                         if isAddingCard, canAddCards { composer(proxy) }

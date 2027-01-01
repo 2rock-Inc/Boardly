@@ -107,6 +107,7 @@ private struct BoardScreen: View {
     @AppStorage(TimerVisibility.storageKey) private var showsTimer = TimerVisibility.defaultValue
     @State private var selectedCardId: SelectedCard?
     @State private var didFocusCard = false
+    @State private var cardMenu = CardMenuModel()
     @State private var mode: BoardViewMode = .kanban
     @State private var showAddCard = false
     @State private var showAddList = false
@@ -130,6 +131,12 @@ private struct BoardScreen: View {
         payload.cards(for: list).filter { filter.matches($0, in: payload) }
     }
 
+    /// Nil for a viewer: every entry of the card menu changes the card.
+    private var cardMenuHandler: ((Card, CardMenuAction) -> Void)? {
+        guard viewModel.permissions.canEdit else { return nil }
+        return { card, action in cardMenu.perform(action, on: card, in: viewModel) }
+    }
+
     private let grid = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
     var body: some View {
@@ -147,6 +154,7 @@ private struct BoardScreen: View {
                     Rectangle().fill(Color.boardlySeparator).frame(height: 1)
                 }
                 boardContent
+                    .cardMenuAlerts(cardMenu, boardVM: viewModel)
             }
 
             // A viewer can't create cards — PLANKA refuses the POST outright. And a
@@ -357,7 +365,8 @@ private struct BoardScreen: View {
                     BoardListModeView(
                         payload: payload,
                         cards: { visibleCards(in: $0, payload: payload) },
-                        onCardTap: { selectedCardId = SelectedCard(id: $0.id) })
+                        onCardTap: { selectedCardId = SelectedCard(id: $0.id) },
+                        onMenuAction: cardMenuHandler)
                 case .grid: grilleMode(payload)
                 }
             }
@@ -381,6 +390,7 @@ private struct BoardScreen: View {
                             cards: visibleCards(in: list, payload: payload),
                             payload: payload,
                             onCardTap: { selectedCardId = SelectedCard(id: $0.id) },
+                            onMenuAction: cardMenuHandler,
                             onCreateCard: { name in
                                 Task { await viewModel.createCard(in: list, name: name) }
                             },
@@ -451,6 +461,7 @@ private struct BoardScreen: View {
                                 loadImage: { await viewModel.loadImage(url: $0) })
                         }
                         .buttonStyle(.plain)
+                        .cardContextMenu(card: card, payload: payload, cornerRadius: 13, perform: cardMenuHandler)
                     }
                 }
             }

@@ -239,6 +239,13 @@ final class BoardViewModel {
         }
     }
 
+    /// Rename a card. A blank or unchanged name sends nothing.
+    func renameCard(_ card: Card, to name: String) async {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name != card.name else { return }
+        await updateCard(card, patch: CardPatch(name: name))
+    }
+
     /// Set or clear a card's due date. Passing `nil` clears it (sends `dueDate: null`).
     func updateDueDate(_ card: Card, to dueDate: Date?) async {
         let patch = dueDate.map { CardPatch(dueDate: $0) } ?? CardPatch(clearDueDate: true)
