@@ -26,7 +26,8 @@ extension BoardPayload {
         case let .listUpdated(partial):
             return with(lists: applyListUpdate(partial))
         case let .listDeleted(id):
-            return with(lists: lists.filter { $0.id != id })
+            // Cards still in it went to the trash, which isn't part of the board.
+            return with(cards: cards.filter { $0.listId != id }, lists: lists.filter { $0.id != id })
         case let .taskListCreated(taskList):
             var copy = self; copy.taskLists = upsert(taskLists, taskList); return copy
         case let .taskListUpdated(partial):
