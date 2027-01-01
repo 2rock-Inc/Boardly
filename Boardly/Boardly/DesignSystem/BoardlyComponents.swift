@@ -178,6 +178,7 @@ struct SheetHeader: View {
     let title: LocalizedStringKey
     var cancelLabel: LocalizedStringKey = "Cancel"
     var doneLabel: LocalizedStringKey = "OK"
+    var isDoneDisabled = false
     let onCancel: () -> Void
     let onDone: () -> Void
 
@@ -192,7 +193,8 @@ struct SheetHeader: View {
             Spacer()
             Button(doneLabel, action: onDone)
                 .font(.sans(16, .bold))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(isDoneDisabled ? Color.boardlyTextTertiary : Color.accentColor)
+                .disabled(isDoneDisabled)
         }
         .font(.sans(16, .semibold))
         .padding(.horizontal, 20)

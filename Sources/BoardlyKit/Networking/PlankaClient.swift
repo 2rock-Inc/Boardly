@@ -310,6 +310,16 @@ public struct PlankaClient: Sendable {
         return response.item
     }
 
+    /// Delete a list for good. The server moves whatever cards it still holds to the
+    /// board's trash.
+    @discardableResult
+    public func deleteList(id: String) async throws -> PlankaList {
+        struct Response: Decodable { let item: PlankaList }
+        let request = try buildRequest(method: "DELETE", path: "/lists/\(id)")
+        let response: Response = try await execute(request)
+        return response.item
+    }
+
     public func renameBoard(id: String, name: String) async throws -> Board {
         struct Body: Encodable { let name: String }
         struct Response: Decodable { let item: Board }

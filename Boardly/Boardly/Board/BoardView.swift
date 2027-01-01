@@ -120,10 +120,17 @@ private struct BoardScreen: View {
     @State private var showDeleteConfirm = false
     @State private var showMembers = false
     @State private var exportFile: ExportFile?
+    @State private var listDeletion: ListDeletion?
     @Environment(\.dismiss) private var dismiss
 
     /// Live board name — reflects a rename, falling back to the nav-time name.
     private var currentBoardName: String { viewModel.payload?.board.name ?? boardName }
+
+    /// Nil for a viewer, whom the server won't let delete a list.
+    private var deleteListHandler: ((PlankaList) -> Void)? {
+        guard viewModel.permissions.canEdit, let payload = viewModel.payload else { return nil }
+        return { listDeletion = ListDeletion(list: $0, payload: payload) }
+    }
 
     /// Cards of a list after applying the active filter (members / labels / due).
     private func visibleCards(in list: PlankaList, payload: BoardPayload) -> [Card] {
@@ -222,6 +229,7 @@ private struct BoardScreen: View {
         .sheet(item: $exportFile) { file in
             ShareSheet(items: [file.url])
         }
+        .listDeletion($listDeletion, boardVM: viewModel)
         .onChange(of: viewModel.boardDeleted) { _, deleted in
             if deleted { dismiss() }
         }
@@ -356,6 +364,7 @@ private struct BoardScreen: View {
                 case .list:
                     BoardListModeView(
                         payload: payload,
+                        onDeleteList: deleteListHandler,
                         cards: { visibleCards(in: $0, payload: payload) },
                         onCardTap: { selectedCardId = SelectedCard(id: $0.id) })
                 case .grid: grilleMode(payload)
@@ -385,6 +394,7 @@ private struct BoardScreen: View {
                                 Task { await viewModel.createCard(in: list, name: name) }
                             },
                             canAddCards: viewModel.permissions.canEdit,
+                            onDelete: deleteListHandler.map { delete in { delete(list) } },
                             loadImage: { await viewModel.loadImage(url: $0) })
                             .frame(width: 280)
                     }

@@ -5,6 +5,8 @@ import SwiftUI
 /// a single surface and split by hairlines.
 struct BoardListModeView: View {
     let payload: BoardPayload
+    /// Nil for a board viewer, who may not delete lists.
+    var onDeleteList: ((PlankaList) -> Void)?
     let cards: (PlankaList) -> [Card]
     let onCardTap: (Card) -> Void
 
@@ -51,6 +53,7 @@ struct BoardListModeView: View {
                 .contentShape(Rectangle().inset(by: -9))
             }
             .buttonStyle(.plain)
+            .listContextMenu(onDelete: onDeleteList.map { delete in { delete(list) } })
 
             if !isCollapsed, !cards.isEmpty {
                 VStack(spacing: 0) {

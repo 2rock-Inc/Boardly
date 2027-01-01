@@ -19,14 +19,20 @@ import Testing
 private final class StubHTTPClient: HTTPClient, @unchecked Sendable {
     /// status code + JSON body, keyed by `"METHOD /api/path"`.
     var routes: [String: (Int, String)] = [:]
+    /// Answers served first, in order, before falling back to `routes`.
+    var queued: [String: [(Int, String)]] = [:]
     private(set) var requests: [URLRequest] = []
+
+    /// Every request made so far, as `"METHOD /path"`.
+    var calls: [String] { requests.map { "\($0.httpMethod ?? "?") \($0.url?.path ?? "?")" } }
 
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
         requests.append(request)
         let method = request.httpMethod ?? "?"
         let path = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.path ?? "?"
         let key = "\(method) \(path)"
-        guard let (status, json) = routes[key] else {
+        let next = queued[key]?.isEmpty == false ? queued[key]?.removeFirst() : nil
+        guard let (status, json) = next ?? routes[key] else {
             Issue.record("Unstubbed request: \(key)")
             throw URLError(.unsupportedURL)
         }
@@ -159,6 +165,122 @@ struct BoardViewModelTests {
         #expect(await vm.createList(name: "Done") == nil)
         #expect(vm.error != nil)
         #expect(vm.payload?.sortedLists().count == 2)
+    }
+
+    // MARK: Deleting a list
+
+    /// `boardJSON` with the given cards, as (id, listId), in place of its own.
+    private func board(cards: [(String, String)]) -> String {
+        let rows = cards.enumerated().map { index, card in
+            #"{ "id": "\#(card.0)", "boardId": "b1", "listId": "\#(card.1)", "name": "Card", "position": \#(index + 1) }"#
+        }
+        return boardJSON.replacingOccurrences(
+            of: #"{ "id": "c1", "boardId": "b1", "listId": "l1", "name": "Card A", "position": 1 }"#,
+            with: rows.joined(separator: ", "))
+    }
+
+    private let deletedL1 = #"{ "item": { "id": "l1", "boardId": "b1", "type": "active" }, "included": { "cards": [] } }"#
+
+    private func list(_ id: String, in vm: BoardViewModel) throws -> PlankaList {
+        try #require(vm.payload?.sortedLists().first { $0.id == id })
+    }
+
+    @Test("deleting a list moves its cards, in order, before the list goes")
+    func deleteListMovingCards() async throws {
+        let stub = StubHTTPClient()
+        stub.routes["GET /api/boards/b1"] = (200, board(cards: [("c1", "l1"), ("c2", "l1"), ("c3", "l2")]))
+        let vm = makeViewModel(stub)
+        await vm.load()
+        let list1 = try list("l1", in: vm)
+        stub.queued["GET /api/boards/b1"] = [
+            (200, board(cards: [("c1", "l1"), ("c2", "l1"), ("c3", "l2")])),
+            (200, board(cards: [("c1", "l2"), ("c2", "l2"), ("c3", "l2")])),
+        ]
+        stub.routes["PATCH /api/cards/c1"] = (
+            200, #"{ "item": { "id": "c1", "boardId": "b1", "listId": "l2", "name": "Card", "position": 65539 } }"#)
+        stub.routes["PATCH /api/cards/c2"] = (200, card(id: "c2", listId: "l2"))
+        stub.routes["DELETE /api/lists/l1"] = (200, deletedL1)
+
+        try await vm.deleteList(list1, cards: .list(id: "l2"))
+
+        #expect(stub.calls.suffix(5) == [
+            "GET /api/boards/b1", "PATCH /api/cards/c1", "PATCH /api/cards/c2",
+            "GET /api/boards/b1", "DELETE /api/lists/l1",
+        ])
+        let first = bodyJSON(stub.lastRequest("PATCH /api/cards/c1"))
+        #expect(first["listId"] as? String == "l2")
+        #expect(first["position"] as? Double == 65539) // below c3, at 3
+        #expect(bodyJSON(stub.lastRequest("PATCH /api/cards/c2"))["position"] as? Double == 131_075)
+        #expect(vm.payload?.sortedLists().map(\.id) == ["l2"])
+        #expect(vm.payload?.cards.count == 3)
+    }
+
+    @Test("a card that can't be moved keeps the list")
+    func deleteListMoveRefused() async throws {
+        let stub = StubHTTPClient()
+        stub.routes["GET /api/boards/b1"] = (200, board(cards: [("c1", "l1"), ("c2", "l1")]))
+        stub.routes["PATCH /api/cards/c1"] = (200, card(id: "c1", listId: "l2"))
+        stub.routes["PATCH /api/cards/c2"] = (403, #"{"code":"E_FORBIDDEN"}"#)
+        let vm = makeViewModel(stub)
+        await vm.load()
+        let list1 = try list("l1", in: vm)
+
+        await #expect(throws: PlankaAPIError.forbidden) { try await vm.deleteList(list1, cards: .list(id: "l2")) }
+
+        #expect(!stub.calls.contains("DELETE /api/lists/l1"))
+        #expect(vm.payload?.sortedLists().count == 2)
+        #expect(vm.payload?.card(id: "c1")?.listId == "l2")
+    }
+
+    @Test("a card added while the others were moving keeps the list")
+    func deleteListCardAddedMeanwhile() async throws {
+        let stub = StubHTTPClient()
+        stub.routes["GET /api/boards/b1"] = (200, board(cards: [("c1", "l1")]))
+        stub.routes["PATCH /api/cards/c1"] = (200, card(id: "c1", listId: "l2"))
+        let vm = makeViewModel(stub)
+        await vm.load()
+        let list1 = try list("l1", in: vm)
+        stub.queued["GET /api/boards/b1"] = [
+            (200, board(cards: [("c1", "l1")])),
+            (200, board(cards: [("c1", "l2"), ("c2", "l1")])),
+        ]
+
+        await #expect(throws: PlankaAPIError.conflict) { try await vm.deleteList(list1, cards: .list(id: "l2")) }
+
+        #expect(!stub.calls.contains("DELETE /api/lists/l1"))
+        #expect(vm.payload?.card(id: "c2") != nil)
+    }
+
+    @Test("a list confirmed as empty is kept if it has cards after all")
+    func deleteEmptyList() async throws {
+        let stub = StubHTTPClient()
+        stub.routes["GET /api/boards/b1"] = (200, board(cards: []))
+        stub.routes["DELETE /api/lists/l1"] = (200, deletedL1)
+        let vm = makeViewModel(stub)
+        await vm.load()
+        let list1 = try list("l1", in: vm)
+
+        stub.queued["GET /api/boards/b1"] = [(200, board(cards: [("c1", "l1")]))]
+        await #expect(throws: PlankaAPIError.conflict) { try await vm.deleteList(list1, cards: nil) }
+        #expect(!stub.calls.contains("DELETE /api/lists/l1"))
+
+        try await vm.deleteList(list1, cards: nil)
+        #expect(vm.payload?.sortedLists().map(\.id) == ["l2"])
+    }
+
+    @Test("sending the cards to the trash deletes the list straight away")
+    func deleteListTrashingCards() async throws {
+        let stub = StubHTTPClient()
+        stub.routes["GET /api/boards/b1"] = (200, board(cards: [("c1", "l1"), ("c2", "l2")]))
+        stub.routes["DELETE /api/lists/l1"] = (200, deletedL1)
+        let vm = makeViewModel(stub)
+        await vm.load()
+
+        try await vm.deleteList(list("l1", in: vm), cards: .trash)
+
+        #expect(stub.calls == ["GET /api/boards/b1", "DELETE /api/lists/l1"])
+        #expect(vm.payload?.sortedLists().map(\.id) == ["l2"])
+        #expect(vm.payload?.cards.map(\.id) == ["c2"])
     }
 
     @Test("createCard appends the returned card to the payload")

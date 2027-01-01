@@ -115,4 +115,16 @@ struct PlankaClientPhase2Tests {
         #expect(req.httpMethod == "DELETE")
         #expect(req.url?.path.hasSuffix("/api/cards/c1") == true)
     }
+
+    // MARK: - deleteList
+
+    @Test("deleteList sends DELETE /api/lists/{id}")
+    func deleteListRequest() async throws {
+        mockHTTP.stub(json: #"{"item":{"id":"l1","boardId":"b1","type":"active","name":"Old"},"included":{"cards":[]}}"#)
+        let list = try await client.deleteList(id: "l1")
+        let req = try #require(mockHTTP.lastRequest)
+        #expect(req.httpMethod == "DELETE")
+        #expect(req.url?.path.hasSuffix("/api/lists/l1") == true)
+        #expect(list.id == "l1")
+    }
 }
